@@ -1,10 +1,11 @@
+import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { describe, expect, it } from 'vitest';
 import type { Competition, EntryType } from '../domain/types';
 import { calculateEvent } from '../scoring';
 import { danceEventDefaults } from '../domain/segments';
 import type { EventData } from './loadEvent';
-import { pdfBlob } from './pdfmake';
-import { defaultWelcome, entryCount, programmeDocument } from './programme';
+import { measurePdf, pdfBlob } from './pdfmake';
+import { bookletProgramme, defaultWelcome, entryCount, programmeDocument } from './programme';
 
 const competition: Competition = {
   id: 'c',
@@ -87,6 +88,9 @@ function texts(node: unknown): string[] {
   return [];
 }
 
+const lastPage = (doc: TDocumentDefinitions) => (doc.content as Content[]).at(-1);
+const notesPages = (doc: TDocumentDefinitions) => texts(doc.content).filter((s) => s === 'Notes').length;
+
 describe('programmeDocument', () => {
   it('has the cover, the welcome with its list of events, then each event in skating order with its dances', () => {
     const t = texts(programmeDocument(competition, events).content);
@@ -137,12 +141,68 @@ describe('programmeDocument', () => {
     expect(programmeDocument(competition, events).pageSize).toBe('A5');
   });
 
+  it('ends with a back cover, and has Notes pages only when the layout asks for them', () => {
+    const doc = programmeDocument(competition, events);
+    const back = texts(lastPage(doc));
+    expect(back).toEqual(expect.arrayContaining(['Autumn Open', 'Created with Podium']));
+    expect(back.join('\n')).toMatch(/2026 .* Bristol Sports Centre/);
+    expect(texts(doc.content)).not.toContain('Notes');
+    const notes = programmeDocument(competition, events, { breaks: new Set(), notes: 2 });
+    expect(notesPages(notes)).toBe(2);
+    expect(texts(lastPage(notes))).toContain('Created with Podium');
+  });
+
   it('renders to a PDF', async () => {
     const blob = await pdfBlob(
       programmeDocument({ ...competition, secondaryColor: '#ffffff' }, [...events, rotating]),
     );
     expect(blob.size).toBeGreaterThan(1000);
   }, 30_000);
+});
+
+describe('bookletProgramme', () => {
+  const skaters = (n: number) => Array.from({ length: n }, (_, i) => `Skater ${i + 1}`);
+  const many = (sizes: number[]) =>
+    sizes.map((n, i) => ({ ...event(`e${i}`, `Event ${i + 1}`, 'solo', skaters(n)), number: String(i + 1) }));
+
+  it.each([
+    ['no events', []],
+    ['two small events', [3, 1]],
+    ['a mix of sizes', [8, 3, 12, 5, 2, 9, 4]],
+    ['many events', [6, 10, 3, 14, 7, 2, 8, 11, 5, 4, 9, 6]],
+  ])(
+    'comes to a multiple of 4 pages: %s',
+    async (_, sizes) => {
+      const doc = await bookletProgramme(competition, many(sizes as number[]), measurePdf);
+      expect(texts(lastPage(doc))).toContain('Created with Podium');
+      expect((await measurePdf(doc)).pages % 4).toBe(0);
+    },
+    60_000,
+  );
+
+  it('spaces events out rather than adding Notes pages where it can', async () => {
+    // These flow on to 7 pages; moving an event to a new page makes 8.
+    const list = many([8, 3, 12, 5, 2, 9, 4]);
+    expect((await measurePdf(programmeDocument(competition, list))).pages).toBe(7);
+    const doc = await bookletProgramme(competition, list, measurePdf);
+    expect(notesPages(doc)).toBe(0);
+    expect((await measurePdf(doc)).pages).toBe(8);
+  }, 60_000);
+
+  it('makes up the rest with Notes pages before the back cover', async () => {
+    // These flow on to 5 pages, and spacing them out reaches only 6.
+    const list = many([5, 5, 5]);
+    const doc = await bookletProgramme(competition, list, measurePdf);
+    expect(notesPages(doc)).toBe(2);
+    expect((await measurePdf(doc)).pages).toBe(8);
+  }, 60_000);
+
+  it('gives the list of events a page of its own when that is what fills the booklet', async () => {
+    // Cover, welcome and back cover are 3 pages; the list of events moving to a page of its own makes 4.
+    const doc = await bookletProgramme(competition, [], measurePdf);
+    expect(notesPages(doc)).toBe(0);
+    expect((await measurePdf(doc)).pages).toBe(4);
+  }, 60_000);
 });
 
 describe('entryCount', () => {

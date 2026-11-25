@@ -212,8 +212,10 @@ export function CompetitionPdfModal({
             <Stack>
               <Text size="sm">
                 A programme for spectators: a cover in the club colours, a welcome page listing the events,
-                then the skaters in each event in skating order and any dances/figures. Its pages are A5, half the
-                size of the other PDFs.
+                then the skaters in each event in skating order and any dances/figures, and a back cover. Its
+                pages are A5, half the size of the other PDFs, and come to a multiple of 4 so it prints as a
+                folded booklet with no blank pages: events are spaced out to fill the pages, with Notes pages
+                if they still fall short.
               </Text>
               <Textarea
                 label="Welcome message"

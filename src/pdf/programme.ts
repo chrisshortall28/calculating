@@ -7,15 +7,32 @@ import { coverSwooshes } from './coverSwooshes';
 import { colourBand, eventBand, palette, ruledTable, tableHeadingStyle } from './theme';
 
 // A spectators' programme: a club-coloured cover, a welcome page listing the events, then each
-// event's skaters in skating order with its dances. It never names the judges or shows marks. It is an A5
-// booklet (the other PDFs are A4), so its type and spacing are set for the smaller page.
+// event's skaters in skating order with its dances, and a back cover. It never names the judges or shows marks.
+// It is an A5 booklet (the other PDFs are A4), so its type and spacing are set for the smaller page, and
+// `bookletProgramme` brings it to a multiple of 4 pages (one folded A4 sheet holds four), so it prints as a
+// booklet with no blank pages.
 
 const PAGE = { width: 419.53, height: 595.28 }; // A5 in points
 /** The cover artwork is drawn on an A4 page and scaled to fit: the two sizes have the same shape. */
 const ART = { width: 595.28, height: 841.89 };
 const MARGIN = 32;
+const TOP_MARGIN = 44;
 
 type Margins = [number, number, number, number];
+
+/**
+ * How the programme fills a booklet: the items (`EVENTS_LIST` or an event's anchor) moved to the top of a new
+ * page, and how many Notes pages go before the back cover.
+ */
+export interface BookletLayout {
+  breaks: ReadonlySet<string>;
+  notes: number;
+}
+
+const FLOWING: BookletLayout = { breaks: new Set(), notes: 0 };
+
+/** Destination id of the list of events, which may start a page of its own. */
+export const EVENTS_LIST = 'events-list';
 
 /** The standard welcome, used when the competition has none of its own. */
 export function defaultWelcome(c: Competition): string {
@@ -89,7 +106,7 @@ const accentRule = (color: string, margin: Margins = [0, 5, 0, 12]): Content => 
   margin,
 });
 
-function welcomePage(c: Competition, events: EventData[]): Content[] {
+function welcomePage(c: Competition, events: EventData[], listOnNewPage: boolean): Content[] {
   const { primary, onPrimary, ink, accent } = palette(c);
   const message = (c.welcome?.trim() || defaultWelcome(c)).split(/\n\s*\n/);
   const cellPad = (i: number) => (i === 0 ? 0 : 4);
@@ -102,7 +119,15 @@ function welcomePage(c: Competition, events: EventData[]): Content[] {
       lineHeight: 1.35,
       margin: [0, 0, 0, 8] as Margins,
     })),
-    { text: 'Events', fontSize: 16, bold: true, color: ink, margin: [0, 12, 0, 0] },
+    {
+      text: 'Events',
+      id: EVENTS_LIST,
+      fontSize: 16,
+      bold: true,
+      color: ink,
+      margin: [0, listOnNewPage ? 0 : 12, 0, 0],
+      ...(listOnNewPage ? { pageBreak: 'before' as const } : {}),
+    },
     accentRule(accent, [0, 5, 0, 8]),
     events.length === 0
       ? { text: 'The events will be announced on the day.', italics: true, color: '#555' }
@@ -224,29 +249,103 @@ function eventSection(c: Competition, d: EventData): Content {
   return { stack: [band, dances, order] };
 }
 
-/** Events follow on down the page, each kept whole where it fits (moved to the next page rather than split). */
-function eventPages(c: Competition, events: EventData[]): Content[] {
-  return events.map((d, i) => ({
-    stack: [eventSection(c, d)],
-    unbreakable: true,
-    margin: [0, i === 0 ? 0 : 18, 0, 0] as Margins,
-    ...(i === 0 ? { pageBreak: 'before' as const } : {}),
-  }));
+/**
+ * Events follow on down the page, each kept whole where it fits (moved to the next page rather than split);
+ * those in `breaks` start a new page.
+ */
+function eventPages(c: Competition, events: EventData[], breaks: ReadonlySet<string>): Content[] {
+  return events.map((d, i) => {
+    const newPage = i === 0 || breaks.has(anchor(d));
+    return {
+      stack: [eventSection(c, d)],
+      unbreakable: true,
+      margin: [0, newPage ? 0 : 18, 0, 0] as Margins,
+      ...(newPage ? { pageBreak: 'before' as const } : {}),
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Notes pages and the back cover
+// ---------------------------------------------------------------------------
+
+const NOTE_LINES = 17;
+const NOTE_SPACING = 24;
+
+/** A page of ruled lines for spectators' notes, used to bring the booklet to a multiple of 4 pages. */
+function notesPage(c: Competition): Content {
+  const { ink, accent } = palette(c);
+  const width = PAGE.width - 2 * MARGIN;
+  return {
+    stack: [
+      { text: 'Notes', fontSize: 24, bold: true, color: ink },
+      accentRule(accent),
+      {
+        canvas: Array.from({ length: NOTE_LINES }, (_, i) => ({
+          type: 'line' as const,
+          x1: 0,
+          y1: (i + 1) * NOTE_SPACING,
+          x2: width,
+          y2: (i + 1) * NOTE_SPACING,
+          lineWidth: 0.5,
+          lineColor: '#cccccc',
+        })),
+      },
+    ],
+    pageBreak: 'before',
+  };
+}
+
+/** The last page: the cover's artwork turned upside down, with the competition's name, date and venue. */
+function backCover(c: Competition): Content {
+  const { primary, secondary, onPrimary } = palette(c);
+  const date = formatLongDate(c.date);
+  const details = [date, c.venue].filter(Boolean).join('  ·  ');
+  return {
+    stack: [
+      {
+        svg: coverSwooshes(
+          ART.width,
+          ART.height,
+          { background: primary, accent: secondary, contrast: onPrimary },
+          true,
+        ),
+        width: PAGE.width,
+        absolutePosition: { x: 0, y: 0 },
+      },
+      {
+        stack: [
+          { text: c.name, fontSize: 14, bold: true, color: onPrimary, lineHeight: 1.05 },
+          ...(details
+            ? [{ text: details, fontSize: 9, color: onPrimary, margin: [0, 4, 0, 0] as Margins }]
+            : []),
+          { text: 'Created with Podium', fontSize: 7, color: secondary, margin: [0, 10, 0, 0] as Margins },
+        ],
+        absolutePosition: { x: MARGIN, y: 96 },
+      },
+    ],
+    pageBreak: 'before',
+  };
 }
 
 // ---------------------------------------------------------------------------
 // The document
 // ---------------------------------------------------------------------------
 
-export function programmeDocument(c: Competition, events: EventData[]): TDocumentDefinitions {
+/** The programme laid out as `layout` says; `bookletProgramme` chooses the layout. */
+export function programmeDocument(
+  c: Competition,
+  events: EventData[],
+  layout: BookletLayout = FLOWING,
+): TDocumentDefinitions {
   const { ink } = palette(c);
   return {
     pageSize: 'A5',
-    pageMargins: [MARGIN, 44, MARGIN, 40],
-    // Inner pages carry a thin band of the club colours across the top.
+    pageMargins: [MARGIN, TOP_MARGIN, MARGIN, 40],
+    // Inner pages carry a thin band of the club colours across the top (the back cover's artwork covers it).
     background: (page) => (page === 1 ? coverBackground(c) : colourBand(c, PAGE.width)),
-    header: (page) =>
-      page <= 2
+    header: (page, pages) =>
+      page <= 2 || page === pages
         ? null
         : {
             text: c.name,
@@ -255,8 +354,8 @@ export function programmeDocument(c: Competition, events: EventData[]): TDocumen
             bold: true,
             margin: [MARGIN, 20, MARGIN, 0] as Margins,
           },
-    footer: (page) =>
-      page === 1
+    footer: (page, pages) =>
+      page === 1 || page === pages
         ? null
         : {
             columns: [
@@ -267,6 +366,55 @@ export function programmeDocument(c: Competition, events: EventData[]): TDocumen
           },
     defaultStyle: { fontSize: 9 },
     styles: { progTh: tableHeadingStyle },
-    content: [...cover(c), { stack: welcomePage(c, events), pageBreak: 'before' }, ...eventPages(c, events)],
+    content: [
+      ...cover(c),
+      { stack: welcomePage(c, events, layout.breaks.has(EVENTS_LIST)), pageBreak: 'before' },
+      ...eventPages(c, events, layout.breaks),
+      ...Array.from({ length: layout.notes }, () => notesPage(c)),
+      backCover(c),
+    ],
   };
+}
+
+// ---------------------------------------------------------------------------
+// Filling the booklet
+// ---------------------------------------------------------------------------
+
+/** Lays a document out: its page count, and the page and height (points down the page) each `id` starts at. */
+export type MeasurePdf = (doc: TDocumentDefinitions) => Promise<{
+  pages: number;
+  starts: ReadonlyMap<string, { page: number; top: number }>;
+}>;
+
+/** Layouts tried at most, so a long programme still opens promptly. */
+const MAX_LAYOUTS = 8;
+/** An item starting this near the top of its page gains nothing from a page break. */
+const NEAR_TOP = TOP_MARGIN + 40;
+
+/**
+ * The programme brought up to a multiple of 4 pages for printing as a folded booklet. Items low on their page
+ * (the list of events, or an event) move to the top of the next page, lowest first, as long as each adds pages
+ * without passing the next multiple of 4; Notes pages before the back cover make up whatever is left.
+ */
+export async function bookletProgramme(
+  c: Competition,
+  events: EventData[],
+  measure: MeasurePdf,
+): Promise<TDocumentDefinitions> {
+  let layout = FLOWING;
+  let laid = await measure(programmeDocument(c, events, layout));
+  const target = Math.ceil(laid.pages / 4) * 4;
+  const candidates = [EVENTS_LIST, ...events.slice(1).map(anchor)];
+  const tried = new Set<string>();
+  for (let n = 1; laid.pages < target && n < MAX_LAYOUTS; n++) {
+    const lowest = candidates
+      .filter((id) => !tried.has(id) && (laid.starts.get(id)?.top ?? 0) > NEAR_TOP)
+      .sort((a, b) => laid.starts.get(b)!.top - laid.starts.get(a)!.top)[0];
+    if (!lowest) break;
+    tried.add(lowest);
+    const next = { ...layout, breaks: new Set([...layout.breaks, lowest]) };
+    const result = await measure(programmeDocument(c, events, next));
+    if (result.pages > laid.pages && result.pages <= target) [layout, laid] = [next, result];
+  }
+  return programmeDocument(c, events, { ...layout, notes: target - laid.pages });
 }

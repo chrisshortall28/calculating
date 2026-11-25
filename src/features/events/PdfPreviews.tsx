@@ -227,7 +227,7 @@ export function ResultsPreview({
   );
 }
 
-/** The spectators' programme: a cover in the club colours, then a welcome page listing the events. */
+/** The spectators' programme: a cover in the club colours (the back cover behind it), then a welcome page listing the events. */
 export function ProgrammePreview({
   title,
   events,
@@ -241,18 +241,23 @@ export function ProgrammePreview({
   return (
     <div className={classes.stage} data-testid="programme-preview">
       <div className={classes.pages}>
-        <div className={classes.paper} style={{ background: colors.primary, color: '#fff', padding: 0 }}>
-          <div
-            style={{
-              height: '100%',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-              padding: 8,
-            }}
-          >
-            <div style={{ height: 2, width: 24, marginBottom: 6, background: colors.secondary }} />
-            <b style={{ fontSize: 9, lineHeight: 1.15 }}>{title}</b>
+        <div className={classes.stack}>
+          <div className={classes.paper} style={{ background: colors.primary, color: '#fff', padding: 8 }}>
+            <div style={{ height: 2, width: 24, background: colors.secondary }} />
+          </div>
+          <div className={classes.paper} style={{ background: colors.primary, color: '#fff', padding: 0 }}>
+            <div
+              style={{
+                height: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                padding: 8,
+              }}
+            >
+              <div style={{ height: 2, width: 24, marginBottom: 6, background: colors.secondary }} />
+              <b style={{ fontSize: 9, lineHeight: 1.15 }}>{title}</b>
+            </div>
           </div>
         </div>
         <Paper>

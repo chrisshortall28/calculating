@@ -3,8 +3,8 @@ import type { Id } from '../domain/types';
 import { fileNameFor } from '../io/competitionFile';
 import { judgeSheetsDocument, resultsDocument, type JudgeSheetOptions, type ResultsStyle } from './documents';
 import { loadCompetitionEvents, loadEventData, type EventData } from './loadEvent';
-import { openPdf } from './pdfmake';
-import { programmeDocument } from './programme';
+import { measurePdf, openPdf } from './pdfmake';
+import { bookletProgramme } from './programme';
 import { scopeLabel, type ResultsScope } from '../domain/resultScopes';
 import { scopedEventData } from './scopedResults';
 import { skatingOrderDocument } from './skatingOrder';
@@ -60,7 +60,7 @@ export async function printResults(
 /** The spectators' programme for a whole competition. Call directly from a click handler. */
 export function printProgramme(competitionId: Id, name: string) {
   const doc = Promise.all([db.competitions.get(competitionId), loadCompetitionEvents(competitionId)]).then(
-    ([competition, events]) => programmeDocument(competition!, events),
+    ([competition, events]) => bookletProgramme(competition!, events, measurePdf),
   );
   return openPdf(doc, fileNameFor(`${name} programme`, 'pdf'));
 }
