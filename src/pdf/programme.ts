@@ -241,22 +241,7 @@ function eventSection(c: Competition, d: EventData): Content {
     id: anchor(d),
   });
   const dances: Content = d.segments.length
-    ? {
-        text: [
-          {
-            text:
-              d.event.discipline === 'figures'
-                ? 'Figures & free  '
-                : d.segments.length === 1
-                  ? 'Dance  '
-                  : 'Dances  ',
-            bold: true,
-            color: ink,
-          },
-          ...nameList(danceNames(d), 2),
-        ],
-        margin: [0, 8, 0, 6],
-      }
+    ? { text: nameList(danceNames(d), 2), margin: [0, 8, 0, 6] }
     : { text: '', margin: [0, 4, 0, 0] };
   // A rotating start order: each compulsory dance or figure begins with a different skater, so the table says
   // which dances each skater starts.
