@@ -6,7 +6,14 @@ import { danceEventDefaults } from '../domain/segments';
 import type { EventData } from './loadEvent';
 import { dayLabel, formatDateRange } from '../domain/days';
 import { measurePdf, pdfBlob } from './pdfmake';
-import { bookletProgramme, defaultWelcome, entryCount, programmeDocument, unbroken } from './programme';
+import {
+  bookletProgramme,
+  defaultWelcome,
+  entryCount,
+  nameList,
+  programmeDocument,
+  unbroken,
+} from './programme';
 
 const competition: Competition = {
   id: 'c',
@@ -99,7 +106,9 @@ describe('programmeDocument', () => {
       expect.arrayContaining(['PROGRAMME', 'Autumn Open', 'Bristol Sports Centre', 'Welcome', 'Events']),
     );
     expect(t).toContain(defaultWelcome(competition).split('\n\n')[0]);
-    expect(t).toEqual(expect.arrayContaining(['3 skaters', '1 duo', 'Glide Waltz · Free Dance']));
+    expect(t).toEqual(
+      expect.arrayContaining(['3 skaters', '1 duo', nameList(['Glide Waltz', 'Free Dance'])]),
+    );
     // Skaters in start order, not alphabetical.
     const order = ['Novice Solo', 'Zoe', 'Amy', 'Mia', 'Junior Couples', 'Ann & Bob'];
     const at = order.map((s) => t.lastIndexOf(s));
@@ -263,6 +272,18 @@ describe('unbroken', () => {
     expect(runs.length).toBeGreaterThan(1);
     expect(runs.every((r) => r.length <= 40)).toBe(true);
     expect(runs.join(' ').replaceAll(NBSP, ' ')).toBe(long);
+  });
+});
+
+describe('nameList', () => {
+  it('keeps each name whole, so a line breaks only after a separator', () => {
+    const list = nameList(['Forward Outside Eight (R)', 'Change of Edge', 'Long Programme']);
+    expect(list.split(' ')).toEqual([
+      ['Forward', 'Outside', 'Eight', '(R)', '·'].join(NBSP),
+      ['Change', 'of', 'Edge', '·'].join(NBSP),
+      ['Long', 'Programme'].join(NBSP),
+    ]);
+    expect(list.replaceAll(NBSP, ' ')).toBe('Forward Outside Eight (R) · Change of Edge · Long Programme');
   });
 });
 
