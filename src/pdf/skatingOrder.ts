@@ -5,15 +5,13 @@ import { clubTable, document, eventHeader, ROWS_PER_COLUMN } from './documents';
 import { entryNameText, palette } from './theme';
 import type { EventData } from './loadEvent';
 
-/** The skaters of one dance, figure or programme in the order they skate it, starting from its first skater. */
+/**
+ * The skaters of one dance, figure or programme in the order they skate it, starting from its first skater, numbered
+ * 1, 2, 3… in that order (not by start number).
+ */
 export function skatingOrderOf(d: EventData, segmentId: string) {
   const first = d.firstSkaters.get(segmentId) ?? 0;
-  return inSegmentOrder(
-    d.rows.map((row, index) => ({ row, number: index + 1 })),
-    segmentId,
-    first,
-    d.partOrders,
-  );
+  return inSegmentOrder(d.rows, segmentId, first, d.partOrders).map((row, i) => ({ row, number: i + 1 }));
 }
 
 function orderTable(d: EventData, order: ReturnType<typeof skatingOrderOf>): Content {

@@ -55,12 +55,12 @@ describe('skatingOrderPages', () => {
     expect(texts(pages[2])).toContain('Event — Free Dance');
   });
 
-  it('starts each rotating dance with its first skater, keeping start numbers, and leaves the free dance alone', () => {
+  it('starts each rotating dance with its first skater, numbered 1, 2, 3… as skated, and leaves the free dance alone', () => {
     const [dance1, dance2, free] = skatingOrderPages([event(2)]);
     expect(names(dance1)).toEqual(['Amy', 'Beth', 'Cat', 'Dee']);
     expect(names(dance2)).toEqual(['Cat', 'Dee', 'Amy', 'Beth']);
-    // The event's number in the title bar, then the start numbers.
-    expect(texts(dance2).filter((t) => /^[1-4]$/.test(t))).toEqual(['1', '3', '4', '1', '2']);
+    // The event's number in the title bar, then the skaters numbered in the order they skate this dance.
+    expect(texts(dance2).filter((t) => /^[1-4]$/.test(t))).toEqual(['1', '1', '2', '3', '4']);
     expect(names(free)).toEqual(['Amy', 'Beth', 'Cat', 'Dee']);
     // Listed from the first skater, so no "Skates first" is needed.
     expect(texts([dance1, dance2, free]).some((s) => s.startsWith('Skates first'))).toBe(false);
@@ -102,11 +102,12 @@ describe('skatingOrderDocument', () => {
 });
 
 describe('a part with its own order', () => {
-  it('lists the free dance in its own order, keeping the start numbers, while the dances follow the start order', () => {
+  it('lists the free dance in its own order, numbered 1, 2, 3…, while the dances follow the start order', () => {
     const d = { ...event(2), partOrders: new Map([['fd', [3, 1, 0, 2]]]) };
     const [dance1, , free] = skatingOrderPages([d]);
     expect(names(dance1)).toEqual(['Amy', 'Beth', 'Cat', 'Dee']);
     expect(names(free)).toEqual(['Dee', 'Beth', 'Amy', 'Cat']);
-    expect(texts(free)).toEqual(expect.arrayContaining(['4', '2', '1', '3']));
+    // The event's number in the title bar, then 1–4.
+    expect(texts(free).filter((t) => /^[1-4]$/.test(t))).toEqual(['1', '1', '2', '3', '4']);
   });
 });

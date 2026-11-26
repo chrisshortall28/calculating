@@ -39,12 +39,12 @@ export function splitEvenly<T>(items: T[], size: number): T[][] {
   return Array.from({ length: count }, (_, i) => items.slice(i * each, (i + 1) * each));
 }
 
-/** One page per part, listing the skaters from the part's first skater (`firstNumber`: its start number). */
+/** One page per part, listing the skaters from the part's first skater, numbered 1, 2, 3… as skated. */
 export function SkatingOrderPreview({
   parts,
   entries,
 }: {
-  parts: { name: string; firstNumber: number; rotates: boolean }[];
+  parts: { name: string; rotates: boolean }[];
   entries: number;
 }) {
   const shown = parts.slice(0, MAX_PAGES);
@@ -55,7 +55,7 @@ export function SkatingOrderPreview({
           <Paper key={k}>
             <Heading title={p.name} side="Skating order" />
             {rows(entries).map((i) => {
-              const n = ((p.firstNumber - 1 + i) % Math.max(entries, 1)) + 1;
+              const n = i + 1;
               const first = p.rotates && i === 0;
               return (
                 <div

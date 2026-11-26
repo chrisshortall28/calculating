@@ -89,7 +89,7 @@ grid are display-only).
 
 **Rotating start order.** Optional (`Competition.rotateStartOrder` default, `CompEvent.rotateStartOrder` override);
 display-only, never read by `src/scoring/`. `src/domain/startOrder.ts` works out the first skater of each compulsory
-dance/figure; judge sheets with several dances on one sheet, the by-judge grid and the Entries tab only mark them — rows stay in `startOrder`. The by-dance mark grid (Scoring tab) and per-dance/figure judge sheets (`judgeSheetPage` in `documents.ts`) list each rotating dance/figure from its first skater (`rows` rotated in `ScoringTab.tsx`), keeping each skater's start number.
+dance/figure; judge sheets with several dances on one sheet, the by-judge grid and the Entries tab only mark them — rows stay in `startOrder`. The by-dance mark grid (Scoring tab) and per-dance/figure judge sheets (`judgeSheetPage` in `documents.ts`) list each rotating dance/figure from its first skater (`rows` rotated in `ScoringTab.tsx`), numbered 1, 2, 3… as skated rather than by start number (as is any part with its own order, and the skating order PDF).
 
 **Skating order for later parts.** `CompEvent.partOrders` (optional; segment id `fd`/`sp`/`lp` → entry ids) gives a
 free part that follows others its own order; without it the part follows `Entry.startOrder`. `domain/startOrder.ts`

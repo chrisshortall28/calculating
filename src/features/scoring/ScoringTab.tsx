@@ -62,7 +62,7 @@ export function ScoringTab({ event }: { event: CompEvent }) {
   const locked = event.status === 'final';
 
   // With a rotating start order, each dance or figure is skated from its own first skater: the by-dance grid
-  // lists the skaters in that order (keeping their start numbers), and the by-judge grid, which shows every
+  // lists the skaters in that order (numbered 1, 2, 3… as skated), and the by-judge grid, which shows every
   // dance at once, keeps the start order and tags who skates each one first.
   const firstIndexes = competition
     ? firstSkaters(segments, entries.length, effectiveRotate(event, competition))
@@ -101,8 +101,9 @@ export function ScoringTab({ event }: { event: CompEvent }) {
       ),
     [event, segments, entries],
   );
+  // Numbered 1, 2, 3… in the order the part is skated, not by start number.
   const segmentRows = useMemo(
-    () => inSegmentOrder(rows, segment?.id ?? '', firstIndex, ownOrders),
+    () => inSegmentOrder(rows, segment?.id ?? '', firstIndex, ownOrders).map((r, i) => ({ ...r, no: i + 1 })),
     [rows, segment, firstIndex, ownOrders],
   );
 

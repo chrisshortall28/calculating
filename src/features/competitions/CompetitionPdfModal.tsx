@@ -294,7 +294,7 @@ export function CompetitionPdfModal({
             <Stack>
               <SkatingOrderPreview
                 entries={SAMPLE_ENTRIES}
-                parts={(segments[0] ?? []).map((s) => ({ name: s.name, firstNumber: 1, rotates: false }))}
+                parts={(segments[0] ?? []).map((s) => ({ name: s.name, rotates: false }))}
               />
               <Text size="xs" c="dimmed" ta="center">
                 {chosen.length === 0

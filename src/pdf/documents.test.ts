@@ -147,7 +147,7 @@ describe('judgeSheets', () => {
     expect(texts(judgeSheets([withDances(2)]))).not.toContain('Skates First');
   });
 
-  it('lists the skaters of a per-dance sheet from that dance’s first skater, keeping start numbers', () => {
+  it('lists the skaters of a per-dance sheet from that dance’s first skater, numbered 1, 2, 3… as skated', () => {
     const d = {
       ...withDances(2),
       firstSkaters: new Map([
@@ -160,8 +160,8 @@ describe('judgeSheets', () => {
     const names = d.rows.map((r) => r.name);
     expect(order(dance1)).toEqual(names);
     expect(order(dance2)).toEqual([...names].reverse());
-    // The start numbers travel with the skaters: 2 then 1.
-    expect(texts(dance2).filter((t) => t === '1' || t === '2')).toEqual(['2', '1']);
+    // Numbered in the order skated, not by start number.
+    expect(texts(dance2).filter((t) => t === '1' || t === '2')).toEqual(['1', '2']);
   });
 
   it('prints a sheet per dance, without totals, when asked', () => {

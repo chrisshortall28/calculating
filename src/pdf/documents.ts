@@ -158,7 +158,7 @@ function judgeSheetPage(
   ];
   const [from, to] = part.rows ?? [0, d.rows.length];
   // A sheet for one dance or figure of a rotating event lists the skaters from that part's first skater,
-  // keeping their start numbers; a sheet with several parts keeps the start order and marks each first skater.
+  // numbered 1, 2, 3… as skated; a sheet with several parts keeps the start order and marks each first skater.
   const firstIndex = segments.length === 1 ? (d.firstSkaters.get(segments[0]!.id) ?? 0) : 0;
   const ordered = inSegmentOrder(
     d.rows.map((row, index) => ({ row, index })),
@@ -166,9 +166,9 @@ function judgeSheetPage(
     firstIndex,
     d.partOrders,
   );
-  const entryRow = (r: EventData['rows'][number], i: number): TableCell[] => [
+  const entryRow = (r: EventData['rows'][number], i: number, position: number): TableCell[] => [
     {
-      text: String(i + 1),
+      text: String(position),
       alignment: 'center' as const,
       margin: [0, 9, 0, 9] as [number, number, number, number],
     },
@@ -192,7 +192,11 @@ function judgeSheetPage(
       dontBreakRows: true,
       // The Comments columns share the spare width.
       widths: [18, nameWidth, ...subCols.map((s) => s.width), ...(isLast ? [44, 34] : [])],
-      body: [headRow1(), headRow2(), ...ordered.slice(start, end).map((o) => entryRow(o.row, o.index))],
+      body: [
+        headRow1(),
+        headRow2(),
+        ...ordered.slice(start, end).map((o, k) => entryRow(o.row, o.index, start + k + 1)),
+      ],
     },
   });
   const split = part.twoColumns && to - from > ROWS_PER_COLUMN ? from + ROWS_PER_COLUMN : undefined;
