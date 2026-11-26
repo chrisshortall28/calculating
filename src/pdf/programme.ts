@@ -4,7 +4,7 @@ import { entryHeading, entryNoun } from '../domain/entryName';
 import type { Competition, EntryType } from '../domain/types';
 import type { EventData } from './loadEvent';
 import { coverSwooshes } from './coverSwooshes';
-import { colourBand, eventBand, palette, ruledTable, tableHeadingStyle } from './theme';
+import { colourBand, entryNameText, eventBand, palette, ruledTable, tableHeadingStyle } from './theme';
 
 // A spectators' programme: a club-coloured cover, a welcome page listing the events, then each
 // event's skaters in skating order with its dances, and a back cover. It never names the judges or shows marks.
@@ -269,7 +269,7 @@ function eventSection(c: Competition, d: EventData): Content {
                 { text: String(i + 1), bold: true, color: ink, alignment: 'center', fontSize: 11 },
                 {
                   stack: [
-                    { text: r.name, bold: true, fontSize: 10 },
+                    { text: entryNameText(r), bold: true, fontSize: 10 },
                     ...(r.members ? [{ text: r.members, fontSize: 8, color: '#555' }] : []),
                   ],
                 },

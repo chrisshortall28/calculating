@@ -21,7 +21,7 @@ import {
 } from '../scoring';
 import type { Competition } from '../domain/types';
 import type { EventData } from './loadEvent';
-import { colourBand, eventBand, palette, ruledTable, tableHeadingStyle } from './theme';
+import { colourBand, entryNameText, eventBand, palette, ruledTable, tableHeadingStyle } from './theme';
 
 const styles: TDocumentDefinitions['styles'] = {
   comp: { fontSize: 10, color: '#555' },
@@ -174,7 +174,7 @@ function judgeSheetPage(
     },
     {
       stack: [
-        { text: r.name, bold: true },
+        { text: entryNameText(r), bold: true },
         { text: [r.club, r.members].filter(Boolean).join(' · '), style: 'small' },
       ],
     },
@@ -358,7 +358,10 @@ function resultsTable(d: EventData, placingsOnly: boolean): Content {
       return [
         { text: `${o.place}${o.tied ? '=' : ''}`, bold: true, alignment: center, fontSize: 12, color: ink },
         {
-          stack: [{ text: r.name, bold: true }, ...(r.members ? [{ text: r.members, style: 'small' }] : [])],
+          stack: [
+            { text: entryNameText(r), bold: true },
+            ...(r.members ? [{ text: r.members, style: 'small' }] : []),
+          ],
         },
         r.club,
         ...(placingsOnly
@@ -436,7 +439,7 @@ function victoriesTable(d: EventData, newPage = false): Content[] {
     const o = rowOf.get(r.id)!;
     return [
       { text: String(n), alignment: center, color: '#555' },
-      r.name,
+      { text: entryNameText(r) },
       ...o.judgeRanks.map((rank) => ({ text: String(rank), alignment: center })),
       ...byPlace.map(({ r: other }) => {
         const v = result.victories.get(r.id)!.get(other.id);
@@ -537,7 +540,7 @@ function detailTables(d: EventData): Content[] {
       ),
     ];
     const rows: TableCell[][] = d.rows.map((r) => [
-      r.name,
+      { text: entryNameText(r) },
       ...d.judges.flatMap((j) =>
         seg.markKeys.map((k) => ({
           text: formatTenths(d.mark(k, j.id, r.id)),

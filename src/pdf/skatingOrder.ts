@@ -2,7 +2,7 @@ import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interface
 import { entryHeading } from '../domain/entryName';
 import { inSegmentOrder } from '../domain/startOrder';
 import { clubTable, document, eventHeader, ROWS_PER_COLUMN } from './documents';
-import { palette } from './theme';
+import { entryNameText, palette } from './theme';
 import type { EventData } from './loadEvent';
 
 /** The skaters of one dance, figure or programme in the order they skate it, starting from its first skater. */
@@ -26,7 +26,7 @@ function orderTable(d: EventData, order: ReturnType<typeof skatingOrderOf>, firs
       { text: String(number), alignment: 'center', bold: true, color: ink },
       {
         stack: [
-          { text: row.name, bold: true },
+          { text: entryNameText(row), bold: true },
           { text: [row.club, row.members].filter(Boolean).join(' · '), style: 'small' },
         ],
       },
