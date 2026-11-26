@@ -19,6 +19,7 @@ import {
   segmentIdOfKey,
   segmentPanel,
 } from '../domain/panels';
+import { byDay, dayCount } from '../domain/days';
 import { cdKey, eventMarkKeys, eventSegments } from '../domain/segments';
 import { ownOrderSegments } from '../domain/startOrder';
 import { db, newId, type MarkPK } from './db';
@@ -79,8 +80,43 @@ export async function createCompetition(
   return comp.id;
 }
 
+/** Days are stored only past the first (unset = day 1, and a competition of 1 day), as files from before days have them. */
+const storedDays = (n: number | undefined) => (n && n > 1 ? n : undefined);
+
 export async function updateCompetition(id: Id, data: Partial<Omit<Competition, 'id'>>) {
-  await db.competitions.update(id, { ...data, updatedAt: Date.now() });
+  await db.transaction('rw', db.competitions, db.events, async () => {
+    const changes = { ...data, updatedAt: Date.now() };
+    if ('days' in data) {
+      const days = dayCount(data);
+      changes.days = storedDays(days);
+      // Events on days that no longer exist move to the new last day, after its own events (as they were).
+      await db.events
+        .where({ competitionId: id })
+        .filter((e) => (e.day ?? 1) > days)
+        .modify((e) => void (e.day = storedDays(days)));
+    }
+    await db.competitions.update(id, changes);
+  });
+}
+
+/**
+ * Renumbers the competition's events' `order` so it runs day by day, keeping their order within each day.
+ * Call inside a transaction on competitions and events.
+ */
+export async function sortEventsByDay(competitionId: Id) {
+  const competition = await db.competitions.get(competitionId);
+  const events = await db.events.where({ competitionId }).sortBy('order');
+  const sorted = byDay(events, competition ?? {}).flatMap((d) => d.events);
+  await Promise.all(sorted.map((e, order) => (e.order === order ? 0 : db.events.update(e.id, { order }))));
+}
+
+/** Puts events on days and in order, as the Events tab's list was arranged (see `placementsFromList`). */
+export async function arrangeEvents(placements: { id: Id; day: number; order: number }[]) {
+  await db.transaction('rw', db.events, async () => {
+    await Promise.all(
+      placements.map(({ id, day, order }) => db.events.update(id, { day: storedDays(day), order })),
+    );
+  });
 }
 
 export async function deleteCompetition(id: Id) {
@@ -140,12 +176,25 @@ export async function createEvent(
     | 'hasShort'
     | 'hasLong'
     | 'factors'
-  >,
+  > & { day?: number },
 ) {
-  const count = await db.events.where({ competitionId }).count();
   const id = newId();
-  await db.events.add({ id, competitionId, order: count, judgeIds: [], status: 'setup', ...data });
-  await touch(competitionId);
+  await db.transaction('rw', db.competitions, db.events, async () => {
+    const count = await db.events.where({ competitionId }).count();
+    // Added at the end of its day.
+    const { day, ...rest } = data;
+    await db.events.add({
+      id,
+      competitionId,
+      order: count,
+      judgeIds: [],
+      status: 'setup',
+      ...rest,
+      day: storedDays(day),
+    });
+    await sortEventsByDay(competitionId);
+    await touch(competitionId);
+  });
   return id;
 }
 
@@ -287,7 +336,16 @@ export async function setSectionJudge(
 
 export async function updateEvent(eventId: Id, data: Partial<Omit<CompEvent, 'id'>>) {
   await db.transaction('rw', db.events, db.marks, db.competitions, async () => {
-    await db.events.update(eventId, data);
+    const before = await db.events.get(eventId);
+    if (!before) throw new Error('Event not found');
+    const changes = { ...data };
+    if ('day' in data) {
+      changes.day = storedDays(data.day);
+      // A change of day moves the event to the end of its new day.
+      if ((changes.day ?? 1) !== (before.day ?? 1)) changes.order = Number.MAX_SAFE_INTEGER;
+    }
+    await db.events.update(eventId, changes);
+    if (changes.order === Number.MAX_SAFE_INTEGER) await sortEventsByDay(before.competitionId);
     await touch(await tidyEvent(eventId));
   });
 }

@@ -3,7 +3,9 @@ export type Id = string;
 export interface Competition {
   id: Id;
   name: string;
-  date: string; // ISO yyyy-mm-dd
+  date: string; // ISO yyyy-mm-dd, the first day
+  /** How many days the competition runs (1–`MAX_DAYS`); unset = 1. See `domain/days.ts`. */
+  days?: number;
   venue: string;
   /** Club colours (hex, e.g. "#0b1d3a") for the competition's card and title band; unset = defaults. */
   primaryColor?: string;
@@ -39,6 +41,11 @@ export interface CompEvent {
    * with one is titled "2A • Name" (see `domain/eventTitle.ts`).
    */
   number?: string;
+  /**
+   * The day of the competition the event is skated on, from 1; unset = day 1. Events' `order` is always sorted
+   * by day, so every day 1 event comes before every day 2 event (see `domain/days.ts`).
+   */
+  day?: number;
   order: number;
   entryType: EntryType;
   /** Ordered list of compulsory dance ids (0–10; usually 1–2 for solo, 3–4 for team). */

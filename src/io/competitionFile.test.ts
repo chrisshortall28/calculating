@@ -4,6 +4,7 @@ import { db } from '../db/db';
 import { danceEventDefaults } from '../domain/segments';
 import * as repo from '../db/repo';
 import {
+  DAYS_FORMAT_VERSION,
   exportCompetition,
   FORMAT_VERSION,
   importCompetition,
@@ -349,6 +350,55 @@ describe('event numbers', () => {
     const cleared = await exportCompetition(compId);
     expect(cleared.formatVersion).toBe(FORMAT_VERSION);
     expect(JSON.stringify(cleared)).not.toContain('"number"');
+  });
+});
+
+describe('days', () => {
+  beforeEach(async () => {
+    await db.delete();
+    await db.open();
+  });
+
+  it('are written as format 6 only for a competition of several days, and survive copying', async () => {
+    const { compId, eventId } = await seed();
+    expect((await exportCompetition(compId)).formatVersion).toBe(FORMAT_VERSION);
+
+    await repo.updateCompetition(compId, { days: 2 });
+    await repo.updateEvent(eventId, { day: 2 });
+    const file = await exportCompetition(compId);
+    expect(file.formatVersion).toBe(DAYS_FORMAT_VERSION);
+    const copyId = await importCompetition(parseCompetitionFile(JSON.parse(JSON.stringify(file))), 'copy');
+    const copy = await exportCompetition(copyId);
+    expect(copy.competition.days).toBe(2);
+    expect(copy.events[0]!.day).toBe(2);
+
+    await repo.updateCompetition(compId, { days: 1 });
+    const back = await exportCompetition(compId);
+    expect(back.formatVersion).toBe(FORMAT_VERSION);
+    expect(JSON.stringify(back)).not.toMatch(/"days?"/);
+  });
+
+  it('puts events added from a file on their day, or this competition’s last day, in day order', async () => {
+    const { compId, eventId } = await seed();
+    await repo.updateCompetition(compId, { days: 3 });
+    await repo.updateEvent(eventId, { day: 3 });
+    const file = parseCompetitionFile(JSON.parse(JSON.stringify(await exportCompetition(compId))));
+
+    const target = await repo.createCompetition({ name: 'Target', date: '2026-10-01', venue: '' });
+    await repo.updateCompetition(target, { days: 2 });
+    await repo.createEvent(target, {
+      name: 'Own',
+      entryType: 'solo',
+      compulsoryDanceIds: [],
+      hasFreeDance: true,
+      ...danceEventDefaults(),
+    });
+    await importEventsInto(file, target);
+    const events = await db.events.where({ competitionId: target }).sortBy('order');
+    expect(events.map((e) => [e.name, e.day ?? 1])).toEqual([
+      ['Own', 1],
+      ['Novice Solo', 2],
+    ]);
   });
 });
 

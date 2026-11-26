@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { clubColors, clubVars } from '../../app/clubColors';
-import { dateTile } from '../../app/format';
+import { dateTile, dayCount } from '../../domain/days';
 import { db } from '../../db/db';
 import { createCompetition } from '../../db/repo';
 import type { Competition } from '../../domain/types';
@@ -54,14 +54,14 @@ export function CompetitionCard({
   competition: Competition;
   stats?: CompetitionStats;
 }) {
-  const tile = dateTile(c.date);
+  const tile = dateTile(c);
   const exportCompetition = useExportCompetition();
   const [pdfs, setPdfs] = useState<'unused' | 'open' | 'closed'>('unused');
   return (
     <div className={classes.card} style={clubVars(clubColors(c))}>
       <UnstyledButton component={Link} to={`/c/${c.id}`} className={classes.link} aria-label={c.name}>
         <div className={classes.band}>
-          <div className={classes.dateTile}>
+          <div className={classes.dateTile} data-range={dayCount(c) > 1 || undefined}>
             {tile ? (
               <>
                 <span className={classes.day}>{tile.day}</span>

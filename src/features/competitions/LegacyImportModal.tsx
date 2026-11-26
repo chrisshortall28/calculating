@@ -23,6 +23,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { formatLongDate } from '../../app/format';
+import { formatDateRange } from '../../domain/days';
 import type { EntryType } from '../../domain/types';
 import { db } from '../../db/db';
 import { entryTypeLabel } from '../../db/repo';
@@ -448,7 +449,7 @@ function Review({
           { value: '', label: 'A new competition' },
           ...(competitions ?? []).map((c) => ({
             value: c.id,
-            label: [c.name, formatLongDate(c.date)].filter(Boolean).join(' · '),
+            label: [c.name, formatDateRange(c)].filter(Boolean).join(' · '),
           })),
         ]}
       />

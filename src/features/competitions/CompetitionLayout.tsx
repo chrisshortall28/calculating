@@ -18,7 +18,7 @@ import { Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { IconJudge } from '../../app/IconJudge';
 import { PersistentStoragePrompt } from '../../app/PersistentStoragePrompt';
 import { useCompetition } from '../../app/data';
-import { formatLongDate } from '../../app/format';
+import { formatDateRange } from '../../domain/days';
 import { clubColors } from '../../app/clubColors';
 import { HeroMeta, HeroTabs, PageHero } from '../../app/PageHero';
 import { updateCompetition } from '../../db/repo';
@@ -110,7 +110,7 @@ export function CompetitionLayout() {
         meta={
           <>
             {competition.date && (
-              <HeroMeta icon={<IconCalendarEvent size={16} />}>{formatLongDate(competition.date)}</HeroMeta>
+              <HeroMeta icon={<IconCalendarEvent size={16} />}>{formatDateRange(competition)}</HeroMeta>
             )}
             {competition.venue && <HeroMeta icon={<IconMapPin size={16} />}>{competition.venue}</HeroMeta>}
           </>
