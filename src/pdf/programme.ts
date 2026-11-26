@@ -36,9 +36,9 @@ export const EVENTS_LIST = 'events-list';
 
 /** The standard welcome, used when the competition has none of its own. */
 export function defaultWelcome(c: Competition): string {
-  const at = c.venue ? ` at ${c.venue}` : '';
+  const at = c.venue ? `, ${c.venue}` : '';
   return [
-    `Welcome to ${c.name}${at}, and thank you for coming along to support our skaters.`,
+    `Welcome to the ${c.name}${at}, and thank you for coming along to support our skaters.`,
     'The events are listed below in the order they will be skated. The pages that follow show the skaters in each event in their skating order, and the dances they will perform.',
     'Please give every skater a warm round of applause, and enjoy the competition!',
   ].join('\n\n');
