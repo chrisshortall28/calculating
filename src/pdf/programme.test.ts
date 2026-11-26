@@ -4,6 +4,7 @@ import type { Competition, EntryType } from '../domain/types';
 import { calculateEvent } from '../scoring';
 import { danceEventDefaults } from '../domain/segments';
 import type { EventData } from './loadEvent';
+import { dayLabel, formatDateRange } from '../domain/days';
 import { measurePdf, pdfBlob } from './pdfmake';
 import { bookletProgramme, defaultWelcome, entryCount, programmeDocument } from './programme';
 
@@ -158,6 +159,43 @@ describe('programmeDocument', () => {
     );
     expect(blob.size).toBeGreaterThan(1000);
   }, 30_000);
+});
+
+describe('a programme over several days', () => {
+  const twoDays = { ...competition, days: 2 };
+  // Novice Solo on day 1; Junior Couples and Senior Solo on day 2.
+  const onDays = [
+    event('e1', 'Novice Solo', 'solo', ['Zoe']),
+    event('e2', 'Junior Couples', 'duo', ['Ann & Bob']),
+    event('e3', 'Senior Solo', 'solo', ['Mia']),
+  ].map((d, i) => ({ ...d, competition: twoDays, event: { ...d.event, day: i === 0 ? 1 : 2 } }));
+
+  it('heads each day in the list of events and over its first event, which starts a page', () => {
+    const doc = programmeDocument(twoDays, onDays);
+    const t = texts(doc.content);
+    const day1 = t.filter((s) => s === dayLabel(twoDays, 1, true));
+    const day2 = t.filter((s) => s === dayLabel(twoDays, 2, true));
+    // Once in the list of events, once over the day's first event.
+    expect(day1).toHaveLength(2);
+    expect(day2).toHaveLength(2);
+    expect(t.filter((s) => s === 'DAY 2')).toHaveLength(1);
+    const pages = (doc.content as { pageBreak?: string; stack?: unknown }[]).filter(
+      (n) => n.pageBreak === 'before' && texts(n.stack).some((s) => s.startsWith('DAY ')),
+    );
+    expect(pages).toHaveLength(2);
+    // The cover shows the range of dates.
+    expect(t).toContain(formatDateRange(twoDays));
+  });
+
+  it('has no day headings for a competition of one day', () => {
+    const t = texts(programmeDocument(competition, events).content);
+    expect(t.some((s) => s.startsWith('DAY '))).toBe(false);
+  });
+
+  it('still comes to a multiple of 4 pages', async () => {
+    const doc = await bookletProgramme(twoDays, onDays, measurePdf);
+    expect((await measurePdf(doc)).pages % 4).toBe(0);
+  }, 60_000);
 });
 
 describe('bookletProgramme', () => {

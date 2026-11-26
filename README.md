@@ -27,6 +27,8 @@ and results PDFs ready to print.
 - 🖨️ **PDFs in one click.** Judge sheets; standard, with-marks and guest-judges results; and a
   programme for spectators (an A5 booklet that comes to a multiple of 4 pages, ready to fold) with
   club-coloured covers and each event's skating order.
+- 📅 **One day or several.** A competition can run over several days: put each event on its day, and
+  the programme is laid out by day, with results, skating order and judge sheets printable a day at a time.
 - 📴 **Works offline.** Podium is an installable app that runs entirely in the browser, with no
   server and no sign-in. Your data stays on your device.
 - 💾 **Backup and transfer.** Export a competition to a `.pod` file and import it on another

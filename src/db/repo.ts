@@ -69,10 +69,17 @@ export async function createCompetition(
   data: Pick<
     Competition,
     'name' | 'date' | 'venue' | 'primaryColor' | 'secondaryColor' | 'welcome' | 'rotateStartOrder'
-  >,
+  > & { days?: number },
 ) {
   const now = Date.now();
-  const comp: Competition = { id: newId(), ...data, createdAt: now, updatedAt: now };
+  const { days, ...rest } = data;
+  const comp: Competition = {
+    id: newId(),
+    ...rest,
+    ...(storedDays(days) ? { days: storedDays(days) } : {}),
+    createdAt: now,
+    updatedAt: now,
+  };
   await db.transaction('rw', db.competitions, db.dances, async () => {
     await db.competitions.add(comp);
     await db.dances.bulkAdd(DEFAULT_DANCES.map((name) => ({ id: newId(), competitionId: comp.id, name })));

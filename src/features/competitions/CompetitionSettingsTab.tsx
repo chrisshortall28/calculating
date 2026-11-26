@@ -1,7 +1,7 @@
 import { Button, Card, Group, Stack, Switch, Text, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useNavigate, useParams } from 'react-router';
-import { useCompetition } from '../../app/data';
+import { useCompetition, useEvents } from '../../app/data';
 import { updateCompetition } from '../../db/repo';
 import { CompetitionDetailsForm, detailsOf } from './CompetitionDetailsForm';
 import { confirmDeleteCompetition } from './confirmDeleteCompetition';
@@ -9,6 +9,7 @@ import { confirmDeleteCompetition } from './confirmDeleteCompetition';
 export function CompetitionSettingsTab() {
   const { compId } = useParams() as { compId: string };
   const competition = useCompetition(compId);
+  const eventDays = useEvents(compId)?.map((e) => e.day ?? 1);
   const navigate = useNavigate();
 
   if (!competition) return null;
@@ -23,8 +24,9 @@ export function CompetitionSettingsTab() {
         </Title>
         <CompetitionDetailsForm
           // Remount when the stored details change (e.g. edited from the header) so the form shows them.
-          key={`${competition.name}|${competition.date}|${competition.venue}|${competition.primaryColor}|${competition.secondaryColor}`}
+          key={`${competition.name}|${competition.date}|${competition.days}|${competition.venue}|${competition.primaryColor}|${competition.secondaryColor}`}
           initial={detailsOf(competition)}
+          eventDays={eventDays}
           submitLabel="Save"
           onSubmit={async (values) => {
             await updateCompetition(compId, values);

@@ -1,12 +1,23 @@
-import { Anchor, Button, ColorInput, Group, Stack, Switch, Text, TextInput } from '@mantine/core';
+import {
+  Anchor,
+  Button,
+  ColorInput,
+  Group,
+  NumberInput,
+  Stack,
+  Switch,
+  Text,
+  TextInput,
+} from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { clubColors, clubVars, DEFAULT_PRIMARY, DEFAULT_SECONDARY } from '../../app/clubColors';
+import { dayCount, MAX_DAYS } from '../../domain/days';
 import type { Competition } from '../../domain/types';
 import classes from './CompetitionDetailsForm.module.css';
 
 export type CompetitionDetails = Pick<
   Competition,
-  'name' | 'date' | 'venue' | 'primaryColor' | 'secondaryColor' | 'rotateStartOrder'
+  'name' | 'date' | 'days' | 'venue' | 'primaryColor' | 'secondaryColor' | 'rotateStartOrder'
 >;
 
 export const emptyCompetitionDetails = (): CompetitionDetails => ({
@@ -19,6 +30,7 @@ export const emptyCompetitionDetails = (): CompetitionDetails => ({
 export const detailsOf = (c: Competition): CompetitionDetails => ({
   name: c.name,
   date: c.date,
+  days: c.days,
   venue: c.venue,
   primaryColor: c.primaryColor,
   secondaryColor: c.secondaryColor,
@@ -47,6 +59,7 @@ const SWATCHES = [
 interface FormValues {
   name: string;
   date: string;
+  days: number;
   venue: string;
   primaryColor: string;
   secondaryColor: string;
@@ -59,8 +72,11 @@ export function CompetitionDetailsForm({
   submitLabel,
   onSubmit,
   creating = false,
+  eventDays,
 }: {
   initial: CompetitionDetails;
+  /** The day of each of the competition's events, to warn when fewer days would move some. */
+  eventDays?: number[];
   submitLabel: string;
   onSubmit: (values: CompetitionDetails) => Promise<unknown>;
   /** When creating, the form also offers the rotating start order switch (changed later on the Settings tab). */
@@ -70,6 +86,7 @@ export function CompetitionDetailsForm({
     initialValues: {
       name: initial.name,
       date: initial.date,
+      days: dayCount(initial),
       venue: initial.venue,
       primaryColor: clubColors(initial).primary,
       secondaryColor: clubColors(initial).secondary,
@@ -87,6 +104,8 @@ export function CompetitionDetailsForm({
     v.toLowerCase() === fallback.toLowerCase() ? undefined : v.toLowerCase();
 
   const { values } = form;
+  const days = Number(values.days) || 1;
+  const moving = (eventDays ?? []).filter((d) => d > days).length;
   const previewColors = {
     primary: HEX.test(values.primaryColor) ? values.primaryColor : DEFAULT_PRIMARY,
     secondary: HEX.test(values.secondaryColor) ? values.secondaryColor : DEFAULT_SECONDARY,
@@ -101,6 +120,7 @@ export function CompetitionDetailsForm({
         await onSubmit({
           name: v.name.trim(),
           date: v.date,
+          days: dayCount({ days: Number(v.days) || 1 }),
           venue: v.venue.trim(),
           primaryColor: stored(v.primaryColor, DEFAULT_PRIMARY),
           secondaryColor: stored(v.secondaryColor, DEFAULT_SECONDARY),
@@ -111,7 +131,31 @@ export function CompetitionDetailsForm({
     >
       <Stack>
         <TextInput label="Name" data-autofocus required {...form.getInputProps('name')} />
-        <TextInput label="Date" type="date" {...form.getInputProps('date')} />
+        <div>
+          <Group align="flex-start" wrap="nowrap">
+            <TextInput
+              label={days > 1 ? 'First day' : 'Date'}
+              type="date"
+              style={{ flex: 1 }}
+              {...form.getInputProps('date')}
+            />
+            <NumberInput
+              label="Days"
+              w={96}
+              min={1}
+              max={MAX_DAYS}
+              allowDecimal={false}
+              allowNegative={false}
+              clampBehavior="strict"
+              {...form.getInputProps('days')}
+            />
+          </Group>
+          {moving > 0 && (
+            <Text size="xs" c="orange.8" mt={4}>
+              {moving === 1 ? '1 event' : `${moving} events`} on later days will move to day {days}.
+            </Text>
+          )}
+        </div>
         <TextInput label="Venue" {...form.getInputProps('venue')} />
 
         {creating && (

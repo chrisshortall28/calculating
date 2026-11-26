@@ -50,6 +50,15 @@ event's place in the running order (`EventData.number`). `.pod` files use format
 (`NUMBERS_FORMAT_VERSION`). Calculating For Windows files have no number field: the export writes "2A Name" (`legacyEventName`) and the import splits a
 leading number off again (`splitEventNumber`).
 
+**Days.** `Competition.date` is the first day and `days` how many (unset = 1); `CompEvent.day` counts from 1 (unset = day
+1), so competitions and files from before days are one-day competitions unchanged. Day 1 and a single day are stored as unset.
+Events' `order` is always sorted by day (`createEvent`, `updateEvent`, `arrangeEvents`, `updateCompetition` and
+`importEventsInto` keep it so, via `sortEventsByDay` in `repo.ts`), so anything listing events by `order` lists them day by day
+and the running-order numbers continue across days. `domain/days.ts` has the dates, labels (`dayLabel`, `formatDateRange`,
+`dateTile`), grouping (`byDay`) and the Events tab's list of day headers and events (`dayList`, `placementsFromList`). Every
+day control is hidden for one day. `.pod` files use format 6 only for several days (`DAYS_FORMAT_VERSION`); legacy export
+keeps the first date in every file, because legacy import groups files into competitions by date.
+
 **Judges by section.** `CompEvent.judgeIds` are *seats* (J1…Jn); `judgeSwaps` (segment id → seat → substitute,
 optional) puts another judge in a seat for one dance/figure/programme (`src/domain/panels.ts`). Marks stay keyed
 by the judge who gave them. The scoring engine works in seats and is unchanged: **always read marks through

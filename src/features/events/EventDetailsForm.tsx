@@ -16,7 +16,9 @@ import {
 import { useForm } from '@mantine/form';
 import { useRef, type ComponentProps } from 'react';
 import { IconPlus, IconX } from '@tabler/icons-react';
-import { useDances, useEvents } from '../../app/data';
+import { useCompetition, useDances, useEvents } from '../../app/data';
+import { DayChoice } from '../../app/DayChoice';
+import { dayCount } from '../../domain/days';
 import { FIGURES, figureLabel } from '../../domain/figures';
 import { MAX_EVENT_NUMBER_LENGTH, sameEventTitle } from '../../domain/eventTitle';
 import { cfKey, danceEventDefaults, defaultFactors, NO_FACTORS } from '../../domain/segments';
@@ -42,11 +44,12 @@ export type EventDetails = Pick<
   | 'hasLong'
   | 'factors'
   | 'rotateStartOrder'
->;
+> & { day?: number };
 
 /** Factors as the Calculator types them (1.5), rather than as stored (150 hundredths). */
 type Factor = number | string; // NumberInput gives a string while a number is part-typed ("1.")
-type FormValues = Omit<EventDetails, 'discipline' | 'factors' | 'number'> & {
+type FormValues = Omit<EventDetails, 'discipline' | 'factors' | 'number' | 'day'> & {
+  day: number;
   /** Blank for an event without a number. */
   number: string;
   /** Blank until the Calculator chooses, when creating an event. */
@@ -100,6 +103,7 @@ const emptyEvent: FormValues = {
   discipline: '',
   factors: toDecimal(NO_FACTORS),
   rotateStartOrder: 'default',
+  day: 1,
 };
 
 export function EventDetailsForm({
@@ -110,8 +114,11 @@ export function EventDetailsForm({
   keepAdding,
   eventId,
   lockedExceptName = false,
+  defaultDay = 1,
 }: {
   competitionId: string;
+  /** The day a new event is on (a competition of several days shows a Day choice). */
+  defaultDay?: number;
   /** The event being edited, so it does not count as a duplicate of itself. */
   eventId?: string;
   initial?: EventDetails;
@@ -122,10 +129,12 @@ export function EventDetailsForm({
    * the same settings and a blank name, ready for the next event.
    */
   keepAdding?: { checked: boolean; onChange: (checked: boolean) => void };
-  /** Everything but the number and name is disabled (an event marked final). */
+  /** Everything but the number, name and day is disabled (an event marked final). */
   lockedExceptName?: boolean;
 }) {
   const nameRef = useRef<HTMLInputElement>(null);
+  const competition = useCompetition(competitionId);
+  const days = competition ? dayCount(competition) : 1;
   const dances = useDances(competitionId);
   const events = useEvents(competitionId);
   const form = useForm<FormValues>({
@@ -135,8 +144,9 @@ export function EventDetailsForm({
           number: initial.number ?? '',
           rotateStartOrder: initial.rotateStartOrder ?? 'default',
           factors: toDecimal(initial.factors),
+          day: initial.day ?? 1,
         }
-      : emptyEvent,
+      : { ...emptyEvent, day: defaultDay },
     validate: {
       name: (v) => (v.trim() ? null : 'Name is required'),
       discipline: (v) => (v ? null : 'Choose the event type'),
@@ -191,6 +201,7 @@ export function EventDetailsForm({
       discipline: values.discipline as EventDiscipline,
       name: values.name.trim(),
       number: values.number.trim() || undefined,
+      day: Math.min(values.day, days),
     };
     await onSubmit(
       values.discipline === 'figures'
@@ -241,6 +252,13 @@ export function EventDetailsForm({
               ? 'Another event in this competition already has this number and name.'
               : 'Another event in this competition already has this name.'}
           </Text>
+        )}
+        {competition && days > 1 && (
+          <DayChoice
+            competition={competition}
+            value={Math.min(v.day, days)}
+            onChange={(day) => form.setFieldValue('day', day)}
+          />
         )}
         <Box
           component="fieldset"

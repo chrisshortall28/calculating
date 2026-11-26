@@ -1,4 +1,5 @@
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+import { dayDate, eventDay, formatDateRange, parseDate } from '../domain/days';
 import { entryHeading } from '../domain/entryName';
 import { eventTitle } from '../domain/eventTitle';
 import { factorSummary, markKeyLabel } from '../domain/segments';
@@ -36,9 +37,21 @@ export function clubTable(d: Pick<EventData, 'competition'>) {
   return ruledTable(d.competition);
 }
 
-export function compLine(d: Pick<EventData, 'competition'>) {
-  const c = d.competition;
-  return [c.name, c.date && new Date(c.date).toLocaleDateString(), c.venue].filter(Boolean).join(' · ');
+/** Competition name, the date the event is skated (its day's) and venue. */
+export function compLine(d: Pick<EventData, 'competition' | 'event'>) {
+  return sharedCompLine([d]);
+}
+
+/**
+ * Competition line for pages shared by several events: the date of their day if they are all on one, or the
+ * competition's range of dates.
+ */
+function sharedCompLine(events: Pick<EventData, 'competition' | 'event'>[]) {
+  const c = events[0]!.competition;
+  const days = new Set(events.map((d) => eventDay(d.event, c)));
+  const date =
+    days.size === 1 ? parseDate(dayDate(c, [...days][0]!))?.toLocaleDateString() : formatDateRange(c);
+  return [c.name, date, c.venue].filter(Boolean).join(' · ');
 }
 
 /** Competition line and event title, for the judge sheets. */
@@ -601,7 +614,7 @@ export function resultsDocument(
   return document(
     resultsPages(events, style, singleEvent),
     singleEvent || style === 'withMarks',
-    sharesPages(style) && first ? compLine(first) : undefined,
+    sharesPages(style) && first ? sharedCompLine(events) : undefined,
     true,
     first?.competition,
   );

@@ -17,7 +17,7 @@ import {
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { IconJudge } from '../../app/IconJudge';
 import { PersistentStoragePrompt } from '../../app/PersistentStoragePrompt';
-import { useCompetition } from '../../app/data';
+import { useCompetition, useEvents } from '../../app/data';
 import { formatDateRange } from '../../domain/days';
 import { clubColors } from '../../app/clubColors';
 import { HeroMeta, HeroTabs, PageHero } from '../../app/PageHero';
@@ -40,6 +40,7 @@ const TABS = [
 export function CompetitionLayout() {
   const { compId } = useParams();
   const competition = useCompetition(compId);
+  const eventDays = useEvents(compId ?? '')?.map((e) => e.day ?? 1);
   const navigate = useNavigate();
   const location = useLocation();
   const exportCompetition = useExportCompetition();
@@ -136,6 +137,7 @@ export function CompetitionLayout() {
       <Modal opened={editing} onClose={closeEdit} title="Edit competition details">
         <CompetitionDetailsForm
           initial={detailsOf(competition)}
+          eventDays={eventDays}
           submitLabel="Save"
           onSubmit={async (values) => {
             await updateCompetition(competition.id, values);

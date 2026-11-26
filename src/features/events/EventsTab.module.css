@@ -99,3 +99,17 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* A day's heading in a competition of several days: events can be dropped either side of it. */
+.dayHeader {
+  padding: 14px 4px 6px;
+  margin-bottom: 8px;
+  border-bottom: 2px solid var(--mantine-color-default-border);
+}
+
+.dayName {
+  font-family: var(--mantine-headings-font-family);
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1.1;
+}

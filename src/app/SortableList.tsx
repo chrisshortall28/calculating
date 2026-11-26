@@ -19,15 +19,20 @@ import { ActionIcon } from '@mantine/core';
 import { IconGripVertical } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 
-/** Vertical drag-to-reorder list. Drag by the grip handle, or focus it and use Space + arrow keys. */
+/**
+ * Vertical drag-to-reorder list. Drag by the grip handle, or focus it and use Space + arrow keys. Rows for which
+ * `isFixed` is true (headings) have no handle and stay put, but other rows can be dropped either side of them.
+ */
 export function SortableList<T extends { id: string }>({
   items,
   onReorder,
   renderItem,
+  isFixed,
 }: {
   items: T[];
   onReorder: (orderedIds: string[]) => unknown;
   renderItem: (item: T, index: number, handle: ReactNode) => ReactNode;
+  isFixed?: (item: T) => boolean;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -45,7 +50,7 @@ export function SortableList<T extends { id: string }>({
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
         {items.map((item, index) => (
-          <SortableRow key={item.id} id={item.id}>
+          <SortableRow key={item.id} id={item.id} fixed={isFixed?.(item) ?? false}>
             {(handle) => renderItem(item, index, handle)}
           </SortableRow>
         ))}
@@ -54,10 +59,18 @@ export function SortableList<T extends { id: string }>({
   );
 }
 
-function SortableRow({ id, children }: { id: string; children: (handle: ReactNode) => ReactNode }) {
+function SortableRow({
+  id,
+  fixed,
+  children,
+}: {
+  id: string;
+  fixed: boolean;
+  children: (handle: ReactNode) => ReactNode;
+}) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
-    useSortable({ id });
-  const handle = (
+    useSortable({ id, disabled: { draggable: fixed, droppable: false } });
+  const handle = fixed ? null : (
     <ActionIcon
       ref={setActivatorNodeRef}
       variant="subtle"

@@ -19,6 +19,8 @@ import { IconFileTypePdf } from '@tabler/icons-react';
 import { useState } from 'react';
 import { clubColors } from '../../app/clubColors';
 import { useDances, useEvents } from '../../app/data';
+import { DayChoice } from '../../app/DayChoice';
+import { byDay, dayCount, dayLabel, eventDay } from '../../domain/days';
 import { updateCompetition } from '../../db/repo';
 import { eventSegments } from '../../domain/segments';
 import type { Competition } from '../../domain/types';
@@ -85,9 +87,24 @@ export function CompetitionPdfModal({
     onClose();
   };
 
+  // Several days: a day picked on a tab ticks just that day's events (0 = all days); the ticks can still change.
+  const days = dayCount(competition);
+  const [dayBySection, setDayBySection] = useState<Partial<Record<Section, number>>>({});
+  const day = dayBySection[section] ?? 0;
+  const onDay = (d: number) => events.filter((e) => eventDay(e, competition) === d);
+  const pickDay = (d: number) => {
+    setDayBySection((prev) => ({ ...prev, [section]: d }));
+    const keep = new Set((d ? onDay(d) : events).map((e) => e.id));
+    setOff(new Set(events.filter((e) => !keep.has(e.id)).map((e) => e.id)));
+  };
+
   const chosen = events.filter((e) => !off.has(e.id));
   const target = { competitionId: competition.id, eventIds: new Set(chosen.map((e) => e.id)) };
   const allChosen = chosen.length === events.length;
+  // Exactly one day's events: the file is named after the day.
+  const dayChosen =
+    day > 0 && chosen.length === onDay(day).length && chosen.every((e) => eventDay(e, competition) === day);
+  const fileName = dayChosen ? `${competition.name} (${dayLabel(competition, day)})` : competition.name;
   const segments = chosen.map((e) => eventSegments(e, dances ?? []));
   const pageCount = segments.reduce((n, s) => n + s.length, 0);
   const previewParts = (segments[0] ?? []).map((s) => s.name);
@@ -105,7 +122,7 @@ export function CompetitionPdfModal({
   };
 
   const createResults = async () => {
-    const { complete, total } = (await printResults(target, competition.name, style)) as {
+    const { complete, total } = (await printResults(target, fileName, style)) as {
       complete: number;
       total: number;
     };
@@ -113,8 +130,23 @@ export function CompetitionPdfModal({
       notifications.show({ message: `${complete} of ${total} events are complete and included.` });
   };
 
+  const checkbox = (e: (typeof events)[number]) => (
+    <Checkbox
+      key={e.id}
+      label={eventTitle(e)}
+      checked={!off.has(e.id)}
+      onChange={(ev) => {
+        const next = new Set(off);
+        if (ev.currentTarget.checked) next.delete(e.id);
+        else next.add(e.id);
+        setOff(next);
+      }}
+    />
+  );
+
   const eventsPicker = (
     <Stack gap={6}>
+      {days > 1 && <DayChoice competition={competition} value={day} onChange={pickDay} all />}
       <Group justify="space-between">
         <Text size="sm" fw={600}>
           Which events ({chosen.length}/{events.length})
@@ -145,19 +177,18 @@ export function CompetitionPdfModal({
         }}
       >
         <Stack gap={6}>
-          {events.map((e) => (
-            <Checkbox
-              key={e.id}
-              label={eventTitle(e)}
-              checked={!off.has(e.id)}
-              onChange={(ev) => {
-                const next = new Set(off);
-                if (ev.currentTarget.checked) next.delete(e.id);
-                else next.add(e.id);
-                setOff(next);
-              }}
-            />
-          ))}
+          {days > 1
+            ? byDay(events, competition).map(({ day: d, events: es }) =>
+                es.length ? (
+                  <Stack key={d} gap={6}>
+                    <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+                      {dayLabel(competition, d)}
+                    </Text>
+                    {es.map(checkbox)}
+                  </Stack>
+                ) : null,
+              )
+            : events.map(checkbox)}
         </Stack>
       </ScrollArea.Autosize>
     </Stack>
@@ -336,15 +367,14 @@ export function CompetitionPdfModal({
           {section === 'order' &&
             create(
               'Create skating order',
-              () =>
-                printSkatingOrder(allChosen ? { competitionId: competition.id } : target, competition.name),
+              () => printSkatingOrder(allChosen ? { competitionId: competition.id } : target, fileName),
               chosen.length === 0,
             )}
           {section === 'sheets' &&
             create(
               'Create judge sheets',
               () =>
-                printJudgeSheets(allChosen ? { competitionId: competition.id } : target, competition.name, {
+                printJudgeSheets(allChosen ? { competitionId: competition.id } : target, fileName, {
                   layout,
                 }),
               chosen.length === 0,

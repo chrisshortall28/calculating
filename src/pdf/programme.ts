@@ -1,5 +1,5 @@
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { formatLongDate } from '../app/format';
+import { dayCount, dayLabel, eventDay, formatDateRange } from '../domain/days';
 import { entryHeading, entryNoun } from '../domain/entryName';
 import type { Competition, EntryType } from '../domain/types';
 import type { EventData } from './loadEvent';
@@ -73,7 +73,7 @@ function coverBackground(c: Competition): Content {
 
 function cover(c: Competition): Content[] {
   const { secondary, onPrimary } = palette(c);
-  const date = formatLongDate(c.date);
+  const date = formatDateRange(c);
   return [
     {
       stack: [
@@ -110,6 +110,19 @@ function welcomePage(c: Competition, events: EventData[], listOnNewPage: boolean
   const { primary, onPrimary, ink, accent } = palette(c);
   const message = (c.welcome?.trim() || defaultWelcome(c)).split(/\n\s*\n/);
   const cellPad = (i: number) => (i === 0 ? 0 : 4);
+  // Several days: a row naming each day above its events.
+  const severalDays = dayCount(c) > 1;
+  const eventListRow = (d: EventData): TableCell[] => [
+    { text: d.number, bold: true, color: ink, alignment: 'right' },
+    {
+      stack: [
+        { text: d.event.name, bold: true, linkToDestination: anchor(d) },
+        ...(d.segments.length ? [{ text: danceNames(d).join(' · '), fontSize: 8, color: '#555' }] : []),
+      ],
+    },
+    { text: entryCount(d.event.entryType, d.rows.length), color: '#555', noWrap: true },
+    { pageReference: anchor(d), alignment: 'right', color: ink },
+  ];
   return [
     { text: 'Welcome', fontSize: 24, bold: true, color: ink },
     accentRule(accent),
@@ -144,22 +157,25 @@ function welcomePage(c: Competition, events: EventData[], listOnNewPage: boolean
                 { text: 'Entries', bold: true, color: onPrimary, fillColor: primary },
                 { text: 'Page', bold: true, color: onPrimary, fillColor: primary, alignment: 'right' },
               ],
-              ...events.map((d): TableCell[] => [
-                { text: d.number, bold: true, color: ink, alignment: 'right' },
-                {
-                  stack: [
-                    { text: d.event.name, bold: true, linkToDestination: anchor(d) },
-                    ...(d.segments.length
-                      ? [{ text: danceNames(d).join(' · '), fontSize: 8, color: '#555' }]
-                      : []),
-                  ],
-                },
-                { text: entryCount(d.event.entryType, d.rows.length), color: '#555', noWrap: true },
-                {
-                  pageReference: anchor(d),
-                  alignment: 'right',
-                  color: ink,
-                },
+              ...events.flatMap((d, i): TableCell[][] => [
+                ...(severalDays && (i === 0 || eventDay(events[i - 1]!.event, c) !== eventDay(d.event, c))
+                  ? [
+                      [
+                        {
+                          text: dayLabel(c, eventDay(d.event, c), true),
+                          colSpan: 4,
+                          bold: true,
+                          fontSize: 11,
+                          color: ink,
+                          margin: [0, i === 0 ? 2 : 8, 0, 0] as Margins,
+                        },
+                        {},
+                        {},
+                        {},
+                      ],
+                    ]
+                  : []),
+                eventListRow(d),
               ]),
             ],
           },
@@ -249,15 +265,28 @@ function eventSection(c: Competition, d: EventData): Content {
   return { stack: [band, dances, order] };
 }
 
+/** The heading over a day's first event, in a competition of several days. */
+function dayHeading(c: Competition, day: number): Content[] {
+  const { ink, accent } = palette(c);
+  return [
+    { text: `DAY ${day}`, fontSize: 8, bold: true, characterSpacing: 2, color: '#666' },
+    { text: dayLabel(c, day, true), fontSize: 20, bold: true, color: ink, margin: [0, 1, 0, 0] },
+    accentRule(accent, [0, 5, 0, 12]),
+  ];
+}
+
 /**
  * Events follow on down the page, each kept whole where it fits (moved to the next page rather than split);
- * those in `breaks` start a new page.
+ * those in `breaks` start a new page. With several days, each day starts a new page under its heading.
  */
 function eventPages(c: Competition, events: EventData[], breaks: ReadonlySet<string>): Content[] {
+  const severalDays = dayCount(c) > 1;
   return events.map((d, i) => {
-    const newPage = i === 0 || breaks.has(anchor(d));
+    const day = eventDay(d.event, c);
+    const firstOfDay = severalDays && (i === 0 || eventDay(events[i - 1]!.event, c) !== day);
+    const newPage = i === 0 || firstOfDay || breaks.has(anchor(d));
     return {
-      stack: [eventSection(c, d)],
+      stack: [...(firstOfDay ? dayHeading(c, day) : []), eventSection(c, d)],
       unbreakable: true,
       margin: [0, newPage ? 0 : 18, 0, 0] as Margins,
       ...(newPage ? { pageBreak: 'before' as const } : {}),
@@ -299,7 +328,7 @@ function notesPage(c: Competition): Content {
 /** The last page: the cover's artwork turned upside down, with the competition's name, date and venue. */
 function backCover(c: Competition): Content {
   const { primary, secondary, onPrimary } = palette(c);
-  const date = formatLongDate(c.date);
+  const date = formatDateRange(c);
   const details = [date, c.venue].filter(Boolean).join('  ·  ');
   return {
     stack: [

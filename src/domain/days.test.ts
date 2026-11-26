@@ -22,7 +22,7 @@ describe('days', () => {
     expect(eventDay({ day: 2 }, two)).toBe(2);
     // An event on a day since removed counts as the last day.
     expect(eventDay({ day: 3 }, two)).toBe(2);
-    expect(eventDay({ day: 2 }, one)).toBe(1);
+    expect(eventDay({ day: 2 }, {})).toBe(1);
   });
 
   it('dates each day from the first, across a month end', () => {
