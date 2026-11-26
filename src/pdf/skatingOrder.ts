@@ -16,32 +16,49 @@ export function skatingOrderOf(d: EventData, segmentId: string) {
   );
 }
 
-function orderTable(d: EventData, order: ReturnType<typeof skatingOrderOf>, firstNumber?: number): Content {
+function orderTable(d: EventData, order: ReturnType<typeof skatingOrderOf>): Content {
   const entry = d.event.entryType;
   const { th, layout } = clubTable(d);
   const { ink } = palette(d.competition);
-  const rows: TableCell[][] = order.map(({ row, number }) => {
-    const first = number === firstNumber;
-    return [
-      { text: String(number), alignment: 'center', bold: true, color: ink },
-      {
-        stack: [
-          { text: entryNameText(row), bold: true },
-          { text: [row.club, row.members].filter(Boolean).join(' · '), style: 'small' },
-        ],
-      },
-      { text: first ? 'Skates first' : '', fontSize: 8, bold: true, color: ink },
-    ];
-  });
+  const rows: TableCell[][] = order.map(({ row, number }) => [
+    { text: String(number), alignment: 'center', bold: true, color: ink },
+    {
+      stack: [
+        { text: entryNameText(row), bold: true },
+        { text: [row.club, row.members].filter(Boolean).join(' · '), style: 'small' },
+      ],
+    },
+  ]);
   return {
     table: {
       headerRows: 1,
       dontBreakRows: true,
-      widths: [24, '*', 56],
-      body: [[th('#'), th(entryHeading[entry], { alignment: 'left' }), th('')], ...rows],
+      widths: [24, '*'],
+      body: [[th('#'), th(entryHeading[entry], { alignment: 'left' })], ...rows],
     },
     layout,
   };
+}
+
+/** "Skates first  Mia Lee (no. 3)" under a rotating dance or figure's order; none for a single entry. */
+function skatesFirstNote(
+  d: EventData,
+  segmentId: string,
+  order: ReturnType<typeof skatingOrderOf>,
+): Content[] {
+  const first = order[0];
+  if (!d.firstSkaters.has(segmentId) || order.length < 2 || !first) return [];
+  const { ink } = palette(d.competition);
+  return [
+    {
+      text: [
+        { text: 'Skates first  ', bold: true, color: ink },
+        { text: `${first.row.name} (no. ${first.number})`, noWrap: true },
+      ],
+      color: '#444',
+      margin: [0, 8, 0, 0],
+    },
+  ];
 }
 
 /** One page per dance, figure or programme (`segmentIds` picks which; default all), in event order. */
@@ -53,7 +70,6 @@ export function skatingOrderPages(events: EventData[], segmentIds?: ReadonlySet<
     d.segments.forEach((seg, i) => {
       if (segmentIds && !segmentIds.has(seg.id)) return;
       const order = skatingOrderOf(d, seg.id);
-      const firstNumber = d.firstSkaters.has(seg.id) ? order[0]?.number : undefined;
       const number = seg.kind === 'compulsory' ? ` (${noun} ${i + 1} of ${compulsory})` : '';
       const split = order.length > ROWS_PER_COLUMN * 2 ? Math.ceil(order.length / 2) : undefined;
       pages.push([
@@ -63,14 +79,12 @@ export function skatingOrderPages(events: EventData[], segmentIds?: ReadonlySet<
           `Skating order · ${order.length} ${order.length === 1 ? 'entry' : 'entries'}`,
         ),
         split === undefined
-          ? orderTable(d, order, firstNumber)
+          ? orderTable(d, order)
           : {
-              columns: [
-                orderTable(d, order.slice(0, split), firstNumber),
-                orderTable(d, order.slice(split), firstNumber),
-              ],
+              columns: [orderTable(d, order.slice(0, split)), orderTable(d, order.slice(split))],
               columnGap: 14,
             },
+        ...skatesFirstNote(d, seg.id, order),
       ]);
     });
   }

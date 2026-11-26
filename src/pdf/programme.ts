@@ -86,6 +86,10 @@ export function nameList(names: string[], gap = 1): Content[] {
   });
 }
 
+/** "Quickstep: Mia Lee (no. 3)": who skates a rotating dance or figure first, and their place in the order. */
+export const skatesFirstText = (part: string, name: string, number: number) =>
+  `${part}: ${name} (no. ${number})`;
+
 /** Destination id of an event's section, for the page numbers and links in the list of events. */
 const anchor = (d: EventData) => `event-${d.event.id}`;
 
@@ -243,27 +247,27 @@ function eventSection(c: Competition, d: EventData): Content {
   const dances: Content = d.segments.length
     ? { text: nameList(danceNames(d), 2), margin: [0, 8, 0, 6] }
     : { text: '', margin: [0, 4, 0, 0] };
-  // A rotating start order: each compulsory dance or figure begins with a different skater, so the table says
-  // which dances each skater starts.
-  const startsBy = new Map<number, string[]>();
-  for (const seg of d.segments) {
-    const at = d.firstSkaters.get(seg.id);
-    if (at !== undefined) startsBy.set(at, [...(startsBy.get(at) ?? []), seg.name]);
-  }
-  const rotating = d.rows.length > 0 && startsBy.size > 0;
+  // A rotating start order: each compulsory dance or figure begins with a different skater, said under the table.
+  const firsts =
+    d.rows.length > 1
+      ? d.segments.flatMap((seg) => {
+          const at = d.firstSkaters.get(seg.id);
+          const row = at === undefined ? undefined : d.rows[at];
+          return row ? [skatesFirstText(seg.name, row.name, at! + 1)] : [];
+        })
+      : [];
   const order: Content =
     d.rows.length === 0
       ? { text: 'Entries to be confirmed.', italics: true, color: '#555' }
       : {
           table: {
             headerRows: 1,
-            widths: [28, '*', '*', ...(rotating ? [78] : [])],
+            widths: [28, '*', '*'],
             body: [
               [
                 { text: 'Order', style: 'progTh', alignment: 'center' },
                 { text: entryHeading[type], style: 'progTh' },
                 { text: 'Club', style: 'progTh' },
-                ...(rotating ? [{ text: 'Skates first', style: 'progTh' }] : []),
               ],
               ...d.rows.map((r, i): TableCell[] => [
                 { text: String(i + 1), bold: true, color: ink, alignment: 'center', fontSize: 11 },
@@ -274,15 +278,22 @@ function eventSection(c: Competition, d: EventData): Content {
                   ],
                 },
                 { text: r.club, color: '#444' },
-                ...(rotating
-                  ? [{ text: (startsBy.get(i) ?? []).join(', '), bold: true, color: ink, fontSize: 8 }]
-                  : []),
               ]),
             ],
           },
           layout: ruledTable(c).layout,
         };
-  return { stack: [band, dances, order] };
+  const skatesFirst: Content[] = firsts.length
+    ? [
+        {
+          text: [{ text: 'Skates first  ', bold: true, color: ink }, ...nameList(firsts, 2)],
+          fontSize: 8,
+          color: '#444',
+          margin: [0, 6, 0, 0],
+        },
+      ]
+    : [];
+  return { stack: [band, dances, order, ...skatesFirst] };
 }
 
 /** The heading over a day's first event, in a competition of several days. */

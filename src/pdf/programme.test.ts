@@ -114,16 +114,22 @@ describe('programmeDocument', () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 
-  it('marks who skates each dance first when the order rotates, and has no such column otherwise', () => {
+  it('says under the skaters who skates each dance first when the order rotates, and not otherwise', () => {
     const t = texts(programmeDocument(competition, [rotating]).content);
-    expect(t).toContain('Skates first');
-    expect(t).toContain('Quickstep');
-    expect(t).toContain('Roller Samba');
-    // The first skaters sit on the right rows: Zoe starts the Quickstep, Mia the Roller Samba.
-    const col = t.filter((s) => s === 'Quickstep' || s === 'Roller Samba');
-    expect(col).toEqual(['Quickstep', 'Roller Samba']);
+    // Zoe (no. 1) starts the Quickstep, Mia (no. 3) the Roller Samba; no column for it.
+    expect(t).toEqual(
+      expect.arrayContaining(['Skates first  ', 'Quickstep: Zoe (no. 1)  ·', 'Roller Samba: Mia (no. 3)']),
+    );
+    expect(t.indexOf('Skates first  ')).toBeGreaterThan(t.lastIndexOf('Eve'));
+    expect(t.some((s) => s.startsWith('Skates first') && s !== 'Skates first  ')).toBe(false);
     const plain = texts(programmeDocument(competition, events).content);
-    expect(plain).not.toContain('Skates first');
+    expect(plain.some((s) => s.startsWith('Skates first'))).toBe(false);
+  });
+
+  it('says nothing about who skates first when there is only one entry', () => {
+    const one = { ...rotating, rows: rotating.rows.slice(0, 1) };
+    const t = texts(programmeDocument(competition, [one]).content);
+    expect(t.some((s) => s.startsWith('Skates first'))).toBe(false);
   });
 
   it('never names the judges or referee, or shows marks or places', () => {

@@ -62,13 +62,22 @@ describe('skatingOrderPages', () => {
     // The event's number in the title bar, then the start numbers.
     expect(texts(dance2).filter((t) => /^[1-4]$/.test(t))).toEqual(['1', '3', '4', '1', '2']);
     expect(names(free)).toEqual(['Amy', 'Beth', 'Cat', 'Dee']);
-    expect(texts(dance2).filter((t) => t === 'Skates first')).toHaveLength(1);
+    // Said under the table, not in a column.
+    const t = texts(dance2);
+    expect(t.indexOf('Skates first  ')).toBeGreaterThan(t.lastIndexOf('Beth'));
+    expect(t[t.indexOf('Skates first  ') + 2]).toBe('Cat (no. 3)');
+    expect(texts(free).some((s) => s.startsWith('Skates first'))).toBe(false);
   });
 
   it('keeps the start order when the event does not rotate, with nobody marked first', () => {
     const pages = skatingOrderPages([event(2, 4, false)]);
     for (const p of pages) expect(names(p)).toEqual(['Amy', 'Beth', 'Cat', 'Dee']);
-    expect(texts(pages).filter((t) => t === 'Skates first')).toHaveLength(0);
+    expect(texts(pages).some((s) => s.startsWith('Skates first'))).toBe(false);
+  });
+
+  it('says nothing about who skates first when there is only one entry', () => {
+    const pages = skatingOrderPages([event(2, 1)]);
+    expect(texts(pages).some((s) => s.startsWith('Skates first'))).toBe(false);
   });
 
   it('prints only the chosen parts', () => {
