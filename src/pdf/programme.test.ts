@@ -106,9 +106,7 @@ describe('programmeDocument', () => {
       expect.arrayContaining(['PROGRAMME', 'Autumn Open', 'Bristol Sports Centre', 'Welcome', 'Events']),
     );
     expect(t).toContain(defaultWelcome(competition).split('\n\n')[0]);
-    expect(t).toEqual(
-      expect.arrayContaining(['3 skaters', '1 duo', nameList(['Glide Waltz', 'Free Dance'])]),
-    );
+    expect(t).toEqual(expect.arrayContaining(['3 skaters', '1 duo', 'Glide Waltz ·', 'Free Dance']));
     // Skaters in start order, not alphabetical.
     const order = ['Novice Solo', 'Zoe', 'Amy', 'Mia', 'Junior Couples', 'Ann & Bob'];
     const at = order.map((s) => t.lastIndexOf(s));
@@ -277,16 +275,18 @@ describe('unbroken', () => {
 
 describe('nameList', () => {
   it('keeps each name whole, so a line breaks only after a separator', () => {
-    const list = nameList(['Forward Outside Eight (R)', 'Change of Edge', 'Long Programme']);
-    expect(list.split(' ')).toEqual([
-      ['Forward', 'Outside', 'Eight', '(R)', '·'].join(NBSP),
-      ['Change', 'of', 'Edge', '·'].join(NBSP),
-      ['Long', 'Programme'].join(NBSP),
+    expect(nameList(['Change Double Threes BOI - BIO (Left)', 'Change of Edge', 'Long Programme'])).toEqual([
+      { text: 'Change Double Threes BOI - BIO (Left) ·', noWrap: true },
+      ' ',
+      { text: 'Change of Edge ·', noWrap: true },
+      ' ',
+      { text: 'Long Programme', noWrap: true },
     ]);
-    expect(list.replaceAll(NBSP, ' ')).toBe('Forward Outside Eight (R) · Change of Edge · Long Programme');
-    expect(nameList(['Glide Waltz', 'Free Dance'], 2)).toBe(
-      `Glide${NBSP}Waltz${NBSP}${NBSP}·  Free${NBSP}Dance`,
-    );
+    expect(nameList(['Glide Waltz', 'Free Dance'], 2)).toEqual([
+      { text: 'Glide Waltz  ·', noWrap: true },
+      '  ',
+      { text: 'Free Dance', noWrap: true },
+    ]);
   });
 });
 

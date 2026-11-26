@@ -72,12 +72,18 @@ export function unbroken(text: string): string {
 }
 
 /**
- * "Glide Waltz · Free Dance", with each name kept whole: a line can break only after a " · ", so a long list of
- * dances or figures wraps a name at a time. `gap` spaces go either side of each "·".
+ * "Glide Waltz · Free Dance" as pdfmake text pieces, with each name (and the "·" after it) a piece that never wraps,
+ * so a long list of dances or figures wraps a name at a time, even at a hyphen as in "BOI - BIO". `gap` spaces go
+ * either side of each "·".
  */
-export function nameList(names: string[], gap = 1): string {
-  const separator = `${NBSP.repeat(gap)}·${' '.repeat(gap)}`;
-  return names.map((n) => n.trim().split(/\s+/).join(NBSP)).join(separator);
+export function nameList(names: string[], gap = 1): Content[] {
+  const space = ' '.repeat(gap);
+  return names.flatMap((n, i) => {
+    const name = n.trim().replace(/\s+/g, ' ');
+    return i < names.length - 1
+      ? [{ text: `${name}${space}·`, noWrap: true }, space]
+      : [{ text: name, noWrap: true }];
+  });
 }
 
 /** Destination id of an event's section, for the page numbers and links in the list of events. */
@@ -247,7 +253,7 @@ function eventSection(c: Competition, d: EventData): Content {
             bold: true,
             color: ink,
           },
-          nameList(danceNames(d), 2),
+          ...nameList(danceNames(d), 2),
         ],
         margin: [0, 8, 0, 6],
       }
