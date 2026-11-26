@@ -73,10 +73,11 @@ export function unbroken(text: string): string {
 
 /**
  * "Glide Waltz · Free Dance", with each name kept whole: a line can break only after a " · ", so a long list of
- * dances or figures wraps a name at a time.
+ * dances or figures wraps a name at a time. `gap` spaces go either side of each "·".
  */
-export function nameList(names: string[]): string {
-  return names.map((n) => n.trim().split(/\s+/).join(NBSP)).join(`${NBSP}· `);
+export function nameList(names: string[], gap = 1): string {
+  const separator = `${NBSP.repeat(gap)}·${' '.repeat(gap)}`;
+  return names.map((n) => n.trim().split(/\s+/).join(NBSP)).join(separator);
 }
 
 /** Destination id of an event's section, for the page numbers and links in the list of events. */
@@ -246,7 +247,7 @@ function eventSection(c: Competition, d: EventData): Content {
             bold: true,
             color: ink,
           },
-          danceNames(d).join('  ·  '),
+          nameList(danceNames(d), 2),
         ],
         margin: [0, 8, 0, 6],
       }

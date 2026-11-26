@@ -284,6 +284,9 @@ describe('nameList', () => {
       ['Long', 'Programme'].join(NBSP),
     ]);
     expect(list.replaceAll(NBSP, ' ')).toBe('Forward Outside Eight (R) · Change of Edge · Long Programme');
+    expect(nameList(['Glide Waltz', 'Free Dance'], 2)).toBe(
+      `Glide${NBSP}Waltz${NBSP}${NBSP}·  Free${NBSP}Dance`,
+    );
   });
 });
 
