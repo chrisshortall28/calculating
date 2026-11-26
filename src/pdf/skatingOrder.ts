@@ -40,27 +40,6 @@ function orderTable(d: EventData, order: ReturnType<typeof skatingOrderOf>): Con
   };
 }
 
-/** "Skates first  Mia Lee (no. 3)" under a rotating dance or figure's order; none for a single entry. */
-function skatesFirstNote(
-  d: EventData,
-  segmentId: string,
-  order: ReturnType<typeof skatingOrderOf>,
-): Content[] {
-  const first = order[0];
-  if (!d.firstSkaters.has(segmentId) || order.length < 2 || !first) return [];
-  const { ink } = palette(d.competition);
-  return [
-    {
-      text: [
-        { text: 'Skates first  ', bold: true, color: ink },
-        { text: `${first.row.name} (no. ${first.number})`, noWrap: true },
-      ],
-      color: '#444',
-      margin: [0, 8, 0, 0],
-    },
-  ];
-}
-
 /** One page per dance, figure or programme (`segmentIds` picks which; default all), in event order. */
 export function skatingOrderPages(events: EventData[], segmentIds?: ReadonlySet<string>): Content[][] {
   const pages: Content[][] = [];
@@ -84,7 +63,6 @@ export function skatingOrderPages(events: EventData[], segmentIds?: ReadonlySet<
               columns: [orderTable(d, order.slice(0, split)), orderTable(d, order.slice(split))],
               columnGap: 14,
             },
-        ...skatesFirstNote(d, seg.id, order),
       ]);
     });
   }
