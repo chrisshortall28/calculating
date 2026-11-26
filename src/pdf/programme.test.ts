@@ -6,7 +6,7 @@ import { danceEventDefaults } from '../domain/segments';
 import type { EventData } from './loadEvent';
 import { dayLabel, formatDateRange } from '../domain/days';
 import { measurePdf, pdfBlob } from './pdfmake';
-import { bookletProgramme, defaultWelcome, entryCount, programmeDocument } from './programme';
+import { bookletProgramme, defaultWelcome, entryCount, programmeDocument, unbroken } from './programme';
 
 const competition: Competition = {
   id: 'c',
@@ -153,6 +153,16 @@ describe('programmeDocument', () => {
     expect(texts(lastPage(notes))).toContain('Created with Podium');
   });
 
+  it('links each event’s name in the list of events as one link, not a link per word', async () => {
+    const named = [
+      event('e1', 'Junior Ladies Solo Dance', 'solo', ['Zoe']),
+      event('e2', 'Senior Couples Dance', 'duo', ['Ann & Bob']),
+    ];
+    const pdf = await (await pdfBlob(programmeDocument(competition, named))).text();
+    // The name and the page number of each event.
+    expect(pdf.match(/\/Subtype \/Link/g)).toHaveLength(2 * named.length);
+  }, 30_000);
+
   it('renders to a PDF', async () => {
     const blob = await pdfBlob(
       programmeDocument({ ...competition, secondaryColor: '#ffffff' }, [...events, rotating]),
@@ -241,6 +251,19 @@ describe('bookletProgramme', () => {
     expect(notesPages(doc)).toBe(0);
     expect((await measurePdf(doc)).pages).toBe(4);
   }, 60_000);
+});
+
+const NBSP = String.fromCharCode(0xa0);
+
+describe('unbroken', () => {
+  it('joins words with non-breaking spaces, in runs short enough for a line', () => {
+    expect(unbroken('Junior  Ladies Solo ')).toBe(['Junior', 'Ladies', 'Solo'].join(NBSP));
+    const long = 'Advanced Senior Ladies Solo Dance Championship of the Western Region';
+    const runs = unbroken(long).split(' ');
+    expect(runs.length).toBeGreaterThan(1);
+    expect(runs.every((r) => r.length <= 40)).toBe(true);
+    expect(runs.join(' ').replaceAll(NBSP, ' ')).toBe(long);
+  });
 });
 
 describe('entryCount', () => {

@@ -51,6 +51,26 @@ export function entryCount(type: EntryType, count: number): string {
 
 const danceNames = (d: EventData) => d.segments.map((s) => s.name);
 
+/** Longest run of words kept together by `unbroken`; a name in the list of events this long fits on one line. */
+const UNBROKEN_CHARS = 40;
+const NBSP = String.fromCharCode(0xa0);
+
+/**
+ * Joins the words of `text` with non-breaking spaces, in runs of up to `UNBROKEN_CHARS`, so pdfmake draws each run
+ * as one piece of text with one link (it adds a link per word otherwise, which Firefox shows as separate links).
+ * A longer name can still wrap between runs.
+ */
+export function unbroken(text: string): string {
+  const runs: string[] = [];
+  for (const word of text.trim().split(/\s+/)) {
+    const last = runs.at(-1);
+    if (last !== undefined && last.length + 1 + word.length <= UNBROKEN_CHARS) {
+      runs[runs.length - 1] = last + NBSP + word;
+    } else runs.push(word);
+  }
+  return runs.join(' ');
+}
+
 /** Destination id of an event's section, for the page numbers and links in the list of events. */
 const anchor = (d: EventData) => `event-${d.event.id}`;
 
@@ -116,7 +136,7 @@ function welcomePage(c: Competition, events: EventData[], listOnNewPage: boolean
     { text: d.number, bold: true, color: ink, alignment: 'right' },
     {
       stack: [
-        { text: d.event.name, bold: true, linkToDestination: anchor(d) },
+        { text: unbroken(d.event.name), bold: true, linkToDestination: anchor(d) },
         ...(d.segments.length ? [{ text: danceNames(d).join(' · '), fontSize: 8, color: '#555' }] : []),
       ],
     },
