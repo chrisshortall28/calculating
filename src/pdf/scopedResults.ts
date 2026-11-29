@@ -65,7 +65,13 @@ export function chosenResults(events: EventData[], chosen?: ReadonlySet<string>)
       : []),
     ...(isLastSubEvent(sub) && (!chosen || chosen.has(finalResultsId(d.event.id))) ? [d] : []),
   ]);
-  // A split event's final results beside some of its sub-events' are subtitled, to tell them apart.
-  const withSubEvents = new Set(list.filter((d) => d.scope).map((d) => d.event.id));
-  return list.map((d) => (!d.scope && withSubEvents.has(d.event.id) ? { ...d, finalResults: true } : d));
+  // A split event's final results with some of its sub-events' are grouped: the sub-events in order, then the
+  // final results (subtitled, to tell them apart), at the final results' place.
+  const withFinal = new Set(list.filter((d) => !d.scope).map((d) => d.event.id));
+  return list.flatMap((d) => {
+    if (!withFinal.has(d.event.id)) return [d];
+    if (d.scope) return [];
+    const subs = list.filter((x) => x.scope && x.event.id === d.event.id);
+    return subs.length ? [...subs, { ...d, finalResults: true }] : [d];
+  });
 }

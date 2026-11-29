@@ -132,6 +132,17 @@ describe('split events in the PDFs', () => {
     expect(
       names(new Set([subEventResultsId('split'), finalResultsId('other'), subEventResultsId('split/fd')])),
     ).toEqual(['Split: Compulsory Dances', 'Other', 'Split: Free Dance']);
+    // With the final results too, the event's results are grouped at the final results' place.
+    expect(
+      names(
+        new Set([
+          subEventResultsId('split'),
+          finalResultsId('other'),
+          subEventResultsId('split/fd'),
+          finalResultsId('split'),
+        ]),
+      ),
+    ).toEqual(['Other', 'Split: Compulsory Dances', 'Split: Free Dance', 'Split']);
     // The final results are subtitled when some of the event's sub-events' results are in the PDF too.
     const subtitles = (chosen: Set<string>) =>
       texts(resultsPages(chosenResults(events(), chosen), 'standard')).filter((t) => t === 'Final Results')
