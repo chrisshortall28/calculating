@@ -66,7 +66,7 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('EventSetupTab when the event is final', () => {
-  it('leaves only the number and name, and saving, available', async () => {
+  it('leaves only the number, name, day and sub-events, and saving, available', async () => {
     renderTab(await seed(true));
     expect(await screen.findByText(/only its number, name, day and sub-events can be changed/)).toBeTruthy();
     const name = screen.getByLabelText(/Event name/) as HTMLInputElement;
@@ -77,7 +77,12 @@ describe('EventSetupTab when the event is final', () => {
       false,
     );
     const others = [...document.querySelectorAll('input, button, textarea')].filter(
-      (e) => e !== name && e !== number && !e.closest('[role=dialog]') && e.textContent?.trim() !== 'Save',
+      (e) =>
+        e !== name &&
+        e !== number &&
+        !e.closest('[role=dialog]') &&
+        !e.closest('[data-sub-events]') &&
+        e.textContent?.trim() !== 'Save',
     );
     expect(others.length).toBeGreaterThan(3);
     expect(others.every((e) => e.matches(':disabled'))).toBe(true);

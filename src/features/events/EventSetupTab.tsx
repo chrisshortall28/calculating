@@ -54,8 +54,8 @@ export function EventSetupTab({ event }: { event: CompEvent }) {
     <Stack maw={640}>
       {locked && (
         <Alert color="yellow" variant="light" icon={<IconLock size={18} />}>
-          This event is marked final, so only its number, name, day and sub-events can be changed. Unlock it on the
-          Scoring tab to change anything else.
+          This event is marked final, so only its number, name, day and sub-events can be changed. Unlock it
+          on the Scoring tab to change anything else.
         </Alert>
       )}
       <Card withBorder>
