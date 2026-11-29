@@ -540,7 +540,7 @@ export function EventDetailsForm({
                         <Group gap="sm" className={split ? classes.splitHere : classes.splitLine}>
                           <Checkbox
                             size="xs"
-                            label={split ? 'New sub-event from here' : 'Split here'}
+                            label="Split here"
                             checked={!!split}
                             onChange={(e) => splitAt(s.id, e.currentTarget.checked, dayBefore(i))}
                           />
