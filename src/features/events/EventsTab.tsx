@@ -102,7 +102,7 @@ export function EventsTab() {
       <div className={classes.row} style={{ ['--stripe-color' as string]: stripe }}>
         {handle}
         <Stack gap={4} className={classes.info}>
-          <Text component={Link} to={`/c/${compId}/e/${ev.id}`} className={classes.name} truncate>
+          <Text component={Link} to={`/c/${compId}/e/${ev.id}`} className={classes.name}>
             {subEventTitle(ev, sub)}
           </Text>
           <Group gap="xs">
