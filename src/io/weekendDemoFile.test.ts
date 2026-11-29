@@ -14,8 +14,18 @@ describe('examples/podium-weekend-demo.pod', () => {
   it('is a two-day competition with split events', () => {
     expect(file.formatVersion).toBe(SPLITS_FORMAT_VERSION);
     expect(file.competition.days).toBe(2);
-    expect(events.filter((e) => isSplit(e)).map((e) => e.number)).toEqual(['2', '3', '4', '5']);
-    expect(events.filter((e) => e.day === 2).length).toBeGreaterThan(0);
+    // Saturday's compulsory dances and figures, with the free parts on Sunday; duo and team events end Sunday.
+    expect(events.filter((e) => isSplit(e)).map((e) => e.number)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+    ]);
+    expect(events.filter((e) => e.day === 2).map((e) => e.entryType)).toEqual(['duo', 'duo', 'team', 'team']);
   });
 
   it('stores the running order as the app keeps it', () => {
@@ -23,22 +33,38 @@ describe('examples/podium-weekend-demo.pod', () => {
     expect(arranged.map((s) => s.order)).toEqual(arranged.map((_, i) => i));
   });
 
+  const score = (ev: CompEvent) => {
+    const marks = new Map(
+      file.marks
+        .filter((m) => m.eventId === ev.id)
+        .map((m) => [`${m.segmentKey}|${m.judgeId}|${m.entryId}`, m.tenths]),
+    );
+    return calculateEvent({
+      entryIds: file.entries.filter((e) => e.eventId === ev.id).map((e) => e.id),
+      judgeIds: ev.judgeIds,
+      segments: eventSegments(ev, file.dances),
+      mark: seatMark(ev, (k, j, e) => marks.get(`${k}|${j}|${e}`)),
+      tieBreakMarks: eventTieBreakMarks(ev),
+    });
+  };
+
   it('has every event fully marked, reading marks through the judges by section', () => {
-    for (const ev of events) {
-      const marks = new Map(
-        file.marks
-          .filter((m) => m.eventId === ev.id)
-          .map((m) => [`${m.segmentKey}|${m.judgeId}|${m.entryId}`, m.tenths]),
+    for (const ev of events) expect(score(ev).complete, ev.name).toBe(true);
+  });
+
+  it('has ties broken by each rule', () => {
+    const rules = (number: string) =>
+      [...new Set(score(events.find((e) => e.number === number)!).steps.map((s) => s.rule))].filter(
+        (r) => r !== '5',
       );
-      const result = calculateEvent({
-        entryIds: file.entries.filter((e) => e.eventId === ev.id).map((e) => e.id),
-        judgeIds: ev.judgeIds,
-        segments: eventSegments(ev, file.dances),
-        mark: seatMark(ev, (k, j, e) => marks.get(`${k}|${j}|${e}`)),
-        tieBreakMarks: eventTieBreakMarks(ev),
-      });
-      expect(result.complete, ev.name).toBe(true);
-    }
+    expect(['2', '6', '4', '7', '9', '3'].map(rules)).toEqual([
+      ['6A'],
+      ['6B'],
+      ['7B'],
+      ['7A'],
+      ['7C'],
+      ['8'],
+    ]);
   });
 
   it('has the skating order of every later section saved', () => {
