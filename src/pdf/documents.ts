@@ -1,4 +1,5 @@
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+import { dayDate, eventDay, formatDateRange, parseDate } from '../domain/days';
 import { entryHeading } from '../domain/entryName';
 import { eventTitle } from '../domain/eventTitle';
 import { factorSummary, markKeyLabel } from '../domain/segments';
@@ -20,7 +21,7 @@ import {
 } from '../scoring';
 import type { Competition } from '../domain/types';
 import type { EventData } from './loadEvent';
-import { colourBand, eventBand, palette, ruledTable, tableHeadingStyle } from './theme';
+import { colourBand, entryNameText, eventBand, palette, ruledTable, tableHeadingStyle } from './theme';
 
 const styles: TDocumentDefinitions['styles'] = {
   comp: { fontSize: 10, color: '#555' },
@@ -36,9 +37,21 @@ export function clubTable(d: Pick<EventData, 'competition'>) {
   return ruledTable(d.competition);
 }
 
-export function compLine(d: Pick<EventData, 'competition'>) {
-  const c = d.competition;
-  return [c.name, c.date && new Date(c.date).toLocaleDateString(), c.venue].filter(Boolean).join(' · ');
+/** Competition name, the date the event is skated (its day's) and venue. */
+export function compLine(d: Pick<EventData, 'competition' | 'event'>) {
+  return sharedCompLine([d]);
+}
+
+/**
+ * Competition line for pages shared by several events: the date of their day if they are all on one, or the
+ * competition's range of dates.
+ */
+function sharedCompLine(events: Pick<EventData, 'competition' | 'event'>[]) {
+  const c = events[0]!.competition;
+  const days = new Set(events.map((d) => eventDay(d.event, c)));
+  const date =
+    days.size === 1 ? parseDate(dayDate(c, [...days][0]!))?.toLocaleDateString() : formatDateRange(c);
+  return [c.name, date, c.venue].filter(Boolean).join(' · ');
 }
 
 /** Competition line and event title, for the judge sheets. */
@@ -145,7 +158,7 @@ function judgeSheetPage(
   ];
   const [from, to] = part.rows ?? [0, d.rows.length];
   // A sheet for one dance or figure of a rotating event lists the skaters from that part's first skater,
-  // keeping their start numbers; a sheet with several parts keeps the start order and marks each first skater.
+  // numbered 1, 2, 3… as skated; a sheet with several parts keeps the start order and marks each first skater.
   const firstIndex = segments.length === 1 ? (d.firstSkaters.get(segments[0]!.id) ?? 0) : 0;
   const ordered = inSegmentOrder(
     d.rows.map((row, index) => ({ row, index })),
@@ -153,15 +166,15 @@ function judgeSheetPage(
     firstIndex,
     d.partOrders,
   );
-  const entryRow = (r: EventData['rows'][number], i: number): TableCell[] => [
+  const entryRow = (r: EventData['rows'][number], i: number, position: number): TableCell[] => [
     {
-      text: String(i + 1),
+      text: String(position),
       alignment: 'center' as const,
       margin: [0, 9, 0, 9] as [number, number, number, number],
     },
     {
       stack: [
-        { text: r.name, bold: true },
+        { text: entryNameText(r), bold: true },
         { text: [r.club, r.members].filter(Boolean).join(' · '), style: 'small' },
       ],
     },
@@ -179,7 +192,11 @@ function judgeSheetPage(
       dontBreakRows: true,
       // The Comments columns share the spare width.
       widths: [18, nameWidth, ...subCols.map((s) => s.width), ...(isLast ? [44, 34] : [])],
-      body: [headRow1(), headRow2(), ...ordered.slice(start, end).map((o) => entryRow(o.row, o.index))],
+      body: [
+        headRow1(),
+        headRow2(),
+        ...ordered.slice(start, end).map((o, k) => entryRow(o.row, o.index, start + k + 1)),
+      ],
     },
   });
   const split = part.twoColumns && to - from > ROWS_PER_COLUMN ? from + ROWS_PER_COLUMN : undefined;
@@ -317,13 +334,30 @@ function officialsBlock(d: Officials): Content {
 
 /**
  * - `standard`: placings with points (total sums), majority victories, the tie-break rule and each judge's ranking
- * - `withMarks`: standard plus the summary of scores and table of victories, how each tie was
- *   resolved, and every judge's marks for each dance
+ * - `withMarks`: three pages per event: the standard results; the table of victories and how each tie was
+ *   resolved; every judge's marks in one table
  * - `guest`: for events with guest judges — placings only, no scores or tie-break rules
  */
 export type ResultsStyle = 'standard' | 'withMarks' | 'guest';
 
-function resultsTable(d: EventData, placingsOnly: boolean): Content {
+/**
+ * How tightly a with-marks event is set, 0 (roomiest) to `MAX_DENSITY`: smaller type and padding, so a
+ * large event's results, table of victories and marks each still fit on one page. `printResults` picks
+ * the roomiest that fits each event.
+ */
+export const MAX_DENSITY = 3;
+const at = (level: number, values: number[]) => values[Math.min(level, values.length - 1)]!;
+
+/** A table layout with its cell padding set to `v` (top and bottom) and `h` (left and right). */
+const padded = <L extends object>(layout: L, v: number, h = 4) => ({
+  ...layout,
+  paddingTop: () => v,
+  paddingBottom: () => v,
+  paddingLeft: () => h,
+  paddingRight: () => h,
+});
+
+function resultsTable(d: EventData, placingsOnly: boolean, density = 0): Content {
   const { result } = d;
   const name = new Map(d.rows.map((r) => [r.id, r]));
   const center = 'center' as const;
@@ -343,9 +377,18 @@ function resultsTable(d: EventData, placingsOnly: boolean): Content {
     ...result.overall.map((o) => {
       const r = name.get(o.entryId)!;
       return [
-        { text: `${o.place}${o.tied ? '=' : ''}`, bold: true, alignment: center, fontSize: 12, color: ink },
         {
-          stack: [{ text: r.name, bold: true }, ...(r.members ? [{ text: r.members, style: 'small' }] : [])],
+          text: `${o.place}${o.tied ? '=' : ''}`,
+          bold: true,
+          alignment: center,
+          fontSize: at(density, [12, 11, 10, 9]),
+          color: ink,
+        },
+        {
+          stack: [
+            { text: entryNameText(r), bold: true },
+            ...(r.members ? [{ text: r.members, style: 'small' }] : []),
+          ],
         },
         r.club,
         ...(placingsOnly
@@ -365,7 +408,8 @@ function resultsTable(d: EventData, placingsOnly: boolean): Content {
       widths: placingsOnly ? [34, '*', 180] : [34, '*', 90, 44, 52, 58, ...d.judges.map(() => 22)],
       body,
     },
-    layout,
+    layout: density ? padded(layout, at(density, [4, 2.5, 1.5, 1])) : layout,
+    ...(density ? { fontSize: at(density, [10, 9, 8, 7]) } : {}),
   };
 }
 
@@ -389,11 +433,17 @@ function ruleKey(d: EventData): Content[] {
   ];
 }
 
+/** The table of victories' MV, S.M.V., Total B scores, TV, Total and Pl columns. */
+const TOTALS_WIDTHS = [20, 26, 42, 20, 30, 18];
+
+/** Usable width of a landscape A4 page between the margins. */
+const LANDSCAPE_WIDTH = 842 - 72;
+
 const VICTORY_FILL = '#e8f0fb';
 const VICTORY_SELF_FILL = '#6b6b6b';
 
 /** CIPA master chart: judges' rankings, then each entry's judge victories over every other entry. */
-function victoriesTable(d: EventData, newPage = false): Content[] {
+function victoriesTable(d: EventData, density = 0): Content[] {
   const { result } = d;
   const rowOf = new Map(result.overall.map((o) => [o.entryId, o]));
   const judgeCount = d.judges.length;
@@ -423,7 +473,7 @@ function victoriesTable(d: EventData, newPage = false): Content[] {
     const o = rowOf.get(r.id)!;
     return [
       { text: String(n), alignment: center, color: '#555' },
-      r.name,
+      { text: entryNameText(r) },
       ...o.judgeRanks.map((rank) => ({ text: String(rank), alignment: center })),
       ...byPlace.map(({ r: other }) => {
         const v = result.victories.get(r.id)!.get(other.id);
@@ -449,9 +499,20 @@ function victoriesTable(d: EventData, newPage = false): Content[] {
     ];
   });
   const factors = factorSummary(d.event);
-  // Kept whole: moved to the next page rather than split (only a table taller than a page still breaks).
-  const parts: Content[] = [
-    { text: 'Table of Victories', style: 'h2' },
+  // The victory columns share what the page has left once the name column has room for a name.
+  const pad = at(density, [4, 3, 2, 1.5]);
+  const judgeWidth = d.judges.length > 5 ? 18 : 26;
+  const columns = 2 + d.judges.length + d.rows.length + TOTALS_WIDTHS.length;
+  const left =
+    LANDSCAPE_WIDTH -
+    12 -
+    110 -
+    d.judges.length * judgeWidth -
+    TOTALS_WIDTHS.reduce((a, b) => a + b, 0) -
+    columns * 2 * pad;
+  const vWidth = Math.max(9, Math.min(16, Math.floor(left / Math.max(d.rows.length, 1))));
+  return [
+    { text: 'Table of Victories', style: 'h2', margin: [0, 0, 0, 4] },
     ...(factors
       ? [
           {
@@ -464,11 +525,11 @@ function victoriesTable(d: EventData, newPage = false): Content[] {
     {
       table: {
         headerRows: 1,
-        widths: [12, '*', ...d.judges.map(() => 26), 30, ...d.rows.map(() => 16), 20, 26, 42, 20, 30, 18],
+        widths: [12, '*', ...d.judges.map(() => judgeWidth), ...d.rows.map(() => vWidth), ...TOTALS_WIDTHS],
         body: [head, ...rows],
       },
-      layout,
-      fontSize: d.rows.length > 12 ? 6.5 : 8,
+      layout: padded(layout, at(density, [4, 2.5, 1.5, 1]), pad),
+      fontSize: Math.max(5, (d.rows.length > 20 ? 6 : d.rows.length > 12 ? 7 : 8) - density * 0.5),
     } as Content,
     {
       text: `Each judge’s ranking of the entry, then its judge victories over every other (v1 = entry 1…). Bold: majority victory (${result.majority} of ${judgeCount} judges). MV majority victories · TV total victories.`,
@@ -476,103 +537,268 @@ function victoriesTable(d: EventData, newPage = false): Content[] {
       margin: [0, 3, 0, 0],
     },
   ];
-  return [{ stack: parts, unbreakable: true, ...(newPage && { pageBreak: 'before' as const }) }];
 }
 
-/** How each tie on majority victories was resolved, and any equal sums from one judge (rule 3). */
-function tieNotes(d: EventData): Content[] {
+/** Where a landscape page's content ends: its height less the bottom margin. */
+const LANDSCAPE_BOTTOM = 595 - 40;
+const NOTES_GAP = 18;
+/** The tie notes' block, which `fittedResultsDocument` finds on the page to learn the room left for it. */
+const NOTES_ID = 'tie-notes';
+
+/**
+ * Rough room left under an event's table of victories when it has not been measured: the page less the
+ * title bar, the table's rows and the notes under it.
+ */
+function estimatedNotesSpace(d: EventData, density: number) {
+  const size = Math.max(5, (d.rows.length > 20 ? 6 : d.rows.length > 12 ? 7 : 8) - density * 0.5);
+  const row = size * 1.17 + 2 * at(density, [4, 2.5, 1.5, 1]);
+  const top = 36 + 75 + 18 + (factorSummary(d.event) ? 13 : 0);
+  return LANDSCAPE_BOTTOM - top - (d.rows.length + 2) * row - 26;
+}
+
+/**
+ * How each tie on majority victories was resolved, and any equal sums from one judge (rule 3), in
+ * columns under the table of victories: the first filled down to the foot of the page (`space`, in
+ * points) before the next is begun. `heights` are the blocks' measured heights (`notesMeasureDocument`);
+ * without them they are estimated.
+ */
+function tieNotes(
+  d: EventData,
+  density = 0,
+  space = estimatedNotesSpace(d, density),
+  heights?: number[],
+): Content[] {
+  const { blocks, count } = noteBlocks(d, density);
+  if (blocks.length === 0) return [];
+  // Fill each column down the page before starting the next; the last takes whatever is left. Estimated
+  // heights keep some room in hand.
+  const room = Math.max(space - 4, 0) * (heights ? 1 : 0.92);
+  const columns: Content[][] = Array.from({ length: count }, () => []);
+  let column = 0;
+  let used = 0;
+  blocks.forEach((b, i) => {
+    const height = heights?.[i] ?? b.height;
+    if (used > 0 && used + height > room && column < count - 1) {
+      column++;
+      used = 0;
+    }
+    columns[column]!.push(b.content);
+    used += height;
+  });
+  return [
+    {
+      id: NOTES_ID,
+      columns: columns.map((stack) => (stack.length ? { stack } : { text: '' })),
+      columnGap: NOTES_GAP,
+      margin: [0, 4, 0, 0],
+    } as Content,
+  ];
+}
+
+/** The tie notes one after another in a single column on a very tall page, for measuring each one's height. */
+function notesMeasureDocument(d: EventData, density: number): TDocumentDefinitions | undefined {
+  const { blocks, columnWidth } = noteBlocks(d, density);
+  if (blocks.length === 0) return undefined;
+  return {
+    ...document([
+      ...blocks.map((b, i) => ({ stack: [b.content], id: `note-${i}` })),
+      { text: ' ', id: `note-${blocks.length}` },
+    ]),
+    pageSize: { width: columnWidth + 72, height: 14400 },
+    pageOrientation: 'portrait',
+  };
+}
+
+/** The tie notes' blocks, each with an estimate of its height, and the columns they go in. */
+function noteBlocks(d: EventData, density: number) {
   const name = (id: string) => d.rows.find((r) => r.id === id)?.name ?? '?';
   const judge = (id: string) => `J${d.judges.findIndex((j) => j.id === id) + 1}`;
   const ties = d.result.steps.filter((s) => s.rule !== '5');
-  const out: Content[] = [];
-  if (ties.length)
-    out.push(
-      { text: 'How ties were resolved', style: 'h2' },
-      ...ties.map((s) => ({
+  // Two columns, three when the event is set tightest.
+  const count = density >= 2 ? 3 : 2;
+  const columnWidth = (LANDSCAPE_WIDTH - NOTES_GAP * (count - 1)) / count;
+  const headingSize = at(density, [12, 11, 10, 9]);
+  const titleSize = at(density, [9, 8, 7.5, 7]);
+  const smallSize = at(density, [8, 7.5, 7, 6.5]);
+  const gap = at(density, [3, 2, 1.5, 1]);
+  // A text's height in points, wrapped to the column (Roboto averages about half an em a character).
+  const tall = (text: string, size: number) =>
+    Math.ceil((text.length * size * 0.52) / columnWidth) * size * 1.17;
+  const headingHeight = headingSize * 1.17 + 9;
+  // Each block with its height, roughly, to fill the columns in turn.
+  const blocks: { content: Content; height: number }[] = [];
+  const heading = (text: string) =>
+    ({ text, style: 'h2', fontSize: headingSize, margin: [0, 6, 0, 3] }) as Content;
+  const small = (text: string) => ({ text, style: 'small', fontSize: smallSize });
+  ties.forEach((s, i) => {
+    const lines = explainStep(s, name);
+    const title = `${ordinalLabel(s.place)}${s.entryIds.length > 1 ? '=' : ''} ${s.entryIds.map(name).join(', ')}`;
+    blocks.push({
+      height:
+        (i === 0 ? headingHeight : 0) +
+        tall(`${title} — rule ${ruleLabel(s.rule)}`, titleSize) +
+        lines.reduce((h, line) => h + tall(line, smallSize), 0) +
+        gap,
+      content: {
         stack: [
+          ...(i === 0 ? [heading('How ties were resolved')] : []),
           {
-            text: [
-              {
-                text: `${ordinalLabel(s.place)}${s.entryIds.length > 1 ? '=' : ''} ${s.entryIds.map(name).join(', ')}`,
-                bold: true,
-              },
-              ` — rule ${ruleLabel(s.rule)}`,
-            ],
-            fontSize: 9,
+            text: [{ text: title, bold: true }, ` — rule ${ruleLabel(s.rule)}`],
+            fontSize: titleSize,
           },
-          ...explainStep(s, name).map((line) => ({ text: line, style: 'small' })),
+          ...lines.map(small),
         ],
-        margin: [0, 0, 0, 3] as [number, number, number, number],
-      })),
-    );
-  if (d.result.judgeTies.length)
-    out.push(
-      { text: 'Equal sums from one judge (rule 3)', style: 'h2' },
-      ...d.result.judgeTies.map((t) => ({ text: explainJudgeTie(t, name, judge), style: 'small' })),
-    );
-  return out;
-}
-
-function detailTables(d: EventData): Content[] {
-  return d.segments.flatMap((seg) => {
-    const multi = seg.markKeys.length > 1;
-    const { th, layout } = clubTable(d);
-    const head: TableCell[] = [
-      th(entryHeading[d.event.entryType], { alignment: 'left' }),
-      ...d.judges.flatMap((_, ji) =>
-        seg.markKeys.map((k) => th(`J${ji + 1}${multi ? ` ${markKeyLabel(k)}` : ''}`)),
-      ),
-    ];
-    const rows: TableCell[][] = d.rows.map((r) => [
-      r.name,
-      ...d.judges.flatMap((j) =>
-        seg.markKeys.map((k) => ({
-          text: formatTenths(d.mark(k, j.id, r.id)),
-          alignment: 'center' as const,
-        })),
-      ),
-    ]);
-    return [
-      { text: seg.name, style: 'h2' },
-      {
-        table: {
-          headerRows: 1,
-          widths: ['*', ...d.judges.flatMap(() => seg.markKeys.map(() => 34))],
-          body: [head, ...rows],
-        },
-        layout,
-        fontSize: 9,
-      } as Content,
-    ];
+        margin: [0, 0, 0, gap],
+      },
+    });
   });
+  d.result.judgeTies.forEach((t, i) => {
+    const text = explainJudgeTie(t, name, judge);
+    blocks.push({
+      height: (i === 0 ? headingHeight : 0) + tall(text, smallSize),
+      content: {
+        stack: [...(i === 0 ? [heading('Equal sums from one judge (rule 3)')] : []), small(text)],
+      },
+    });
+  });
+  return { blocks, count, columnWidth };
 }
 
-/** Standard and guest results fit several events per page; with-marks gets a page per event. */
+/** Width of the marks table's Place column ("10=" fits). */
+const MARKS_PLACE_WIDTH = 22;
+
+/**
+ * Every judge's marks in one table: a row per entry in placing order, with its place, and a group of
+ * columns per part with a column per judge (and per A/B mark).
+ */
+function marksTable(d: EventData, density = 0): Content[] {
+  const { th: spacedTh, layout } = clubTable(d);
+  const th = (text: string, extra: Record<string, unknown> = {}) =>
+    spacedTh(text, { characterSpacing: 0, ...extra });
+  const anyMulti = d.segments.some((s) => s.markKeys.length > 1);
+  const headerRows = anyMulti ? 3 : 2;
+  const perSeg = (s: EventData['segments'][number]) => d.judges.length * s.markKeys.length;
+  const markCols = d.segments.reduce((n, s) => n + perSeg(s), 0);
+  // Narrow the padding and type as the columns multiply, leaving the name column at least 120pt.
+  const pad = markCols > 24 ? 1.5 : markCols > 14 ? 2.5 : 4;
+  const fontSize = markCols > 30 ? 6.5 : markCols > 20 ? 7.5 : 9;
+  const markWidth = Math.min(
+    32,
+    Math.floor((LANDSCAPE_WIDTH - MARKS_PLACE_WIDTH - 120 - 4 * pad) / markCols) - 2 * pad,
+  );
+  const center = 'center' as const;
+  const blank = {};
+  const row1: TableCell[] = [
+    th('Place', { rowSpan: headerRows }),
+    th(entryHeading[d.event.entryType], { rowSpan: headerRows, alignment: 'left' }),
+    ...d.segments.flatMap((s) => [
+      th(s.name, { colSpan: perSeg(s) }),
+      ...Array.from({ length: perSeg(s) - 1 }, () => blank),
+    ]),
+  ];
+  const row2: TableCell[] = [
+    blank,
+    blank,
+    ...d.segments.flatMap((s) =>
+      d.judges.flatMap((_, ji) => [
+        th(`J${ji + 1}`, {
+          colSpan: s.markKeys.length,
+          ...(anyMulti && s.markKeys.length === 1 ? { rowSpan: 2 } : {}),
+        }),
+        ...Array.from({ length: s.markKeys.length - 1 }, () => blank),
+      ]),
+    ),
+  ];
+  const row3: TableCell[] = [
+    blank,
+    blank,
+    ...d.segments.flatMap((s) =>
+      d.judges.flatMap(() =>
+        s.markKeys.length === 1 ? [blank] : s.markKeys.map((k) => th(markKeyLabel(k))),
+      ),
+    ),
+  ];
+  const rowOf = new Map(d.rows.map((r) => [r.id, r]));
+  const rows: TableCell[][] = d.result.overall.map((o) => [
+    { text: `${o.place}${o.tied ? '=' : ''}`, alignment: center, bold: true },
+    { text: entryNameText(rowOf.get(o.entryId)!) },
+    ...d.segments.flatMap((s) =>
+      d.judges.flatMap((j) =>
+        s.markKeys.map((k) => ({ text: formatTenths(d.mark(k, j.id, o.entryId)), alignment: center })),
+      ),
+    ),
+  ]);
+  // A line before each part's group of columns.
+  const starts = new Set<number>();
+  let col = 2;
+  for (const s of d.segments) {
+    starts.add(col);
+    col += perSeg(s);
+  }
+  return [
+    { text: 'Judges’ Marks', style: 'h2', margin: [0, 0, 0, 4] },
+    {
+      table: {
+        headerRows,
+        widths: [MARKS_PLACE_WIDTH, '*', ...Array.from({ length: markCols }, () => markWidth)],
+        body: [row1, row2, ...(anyMulti ? [row3] : []), ...rows],
+      },
+      layout: {
+        ...layout,
+        vLineWidth: (i: number) => (starts.has(i) ? 0.75 : 0),
+        vLineColor: () => '#bbbbbb',
+        paddingLeft: () => pad,
+        paddingRight: () => pad,
+        paddingTop: () => at(density, [4, 2.5, 1.5, 1]),
+        paddingBottom: () => at(density, [4, 2.5, 1.5, 1]),
+      },
+      fontSize: fontSize - density * 0.5,
+    } as Content,
+  ];
+}
+
+/** Standard and guest results fit several events per page; with-marks gets three pages per event. */
 const sharesPages = (style: ResultsStyle) => style !== 'withMarks';
 
-/** `victoriesOnNewPage` starts a with-marks event's table of victories on a fresh page. */
+/**
+ * Each complete event's results. With marks, an event has three pages, each under its title bar: the
+ * results and officials; the table of victories with how each tie was resolved; every judge's marks.
+ * `fit` sets how tightly each with-marks event is set (see `EventFit`).
+ */
 export function resultsPages(
   events: EventData[],
   style: ResultsStyle,
-  victoriesOnNewPage = false,
+  fit: (d: EventData) => EventFit = () => ({ density: 0 }),
 ): Content[] {
-  const pages = events
-    .filter((d) => d.result.complete)
-    .map((d): Content[] => [
-      ...eventHeader(
-        d,
-        d.event.name + (d.scope ? ` — ${d.scope.label}` : ''),
-        d.scope && `Based on ${d.scope.basedOn.join(', ')}`,
-        !sharesPages(style),
-      ),
-      resultsTable(d, style === 'guest'),
-      ...(style === 'guest' ? [] : ruleKey(d)),
-      officialsBlock(d),
-      ...(style === 'withMarks'
-        ? [...tieNotes(d), ...victoriesTable(d, victoriesOnNewPage), ...detailTables(d)]
-        : []),
-    ]);
-  if (!sharesPages(style)) return withPageBreaks(pages);
+  const complete = events.filter((d) => d.result.complete);
+  const header = (d: EventData, page?: string) =>
+    eventHeader(
+      d,
+      d.event.name + (d.scope ? ` — ${d.scope.label}` : ''),
+      [d.scope && `Based on ${d.scope.basedOn.join(', ')}`, page].filter(Boolean).join(' · ') || undefined,
+      !sharesPages(style),
+    );
+  const results = (d: EventData, level = 0): Content[] => [
+    resultsTable(d, style === 'guest', level),
+    ...(style === 'guest' ? [] : ruleKey(d)),
+    officialsBlock(d),
+  ];
+  if (style === 'withMarks')
+    return withPageBreaks(
+      complete.flatMap((d) => {
+        const { density: level, notesSpace, noteHeights } = fit(d);
+        return [
+          [...header(d), ...results(d, level)],
+          [
+            ...header(d, 'Table of victories'),
+            ...victoriesTable(d, level),
+            ...tieNotes(d, level, notesSpace, noteHeights),
+          ],
+          [...header(d, 'Judges’ marks'), ...marksTable(d, level)],
+        ];
+      }),
+    );
+  const pages = complete.map((d): Content[] => [...header(d), ...results(d)]);
   // Shorter results share pages: events follow on in order, each kept whole (moved to the next page
   // rather than split). An event taller than a whole page still has to break.
   return pages.map((content, i) => ({
@@ -590,21 +816,73 @@ function withPageBreaks(pages: Content[][]): Content[] {
 }
 
 /** Results with marks are landscape, to give the table of victories room, and so are a single event's
- * results in any style (stapled to its landscape judge sheets); there the table of victories starts its
- * own page. Other results for several events are portrait. */
+ * results in any style (stapled to its landscape judge sheets). Other results for several events are portrait. */
 export function resultsDocument(
   events: EventData[],
   style: ResultsStyle,
   singleEvent = false,
+  fit?: (d: EventData) => EventFit,
 ): TDocumentDefinitions {
   const first = events[0];
   return document(
-    resultsPages(events, style, singleEvent),
+    resultsPages(events, style, fit),
     singleEvent || style === 'withMarks',
-    sharesPages(style) && first ? compLine(first) : undefined,
+    sharesPages(style) && first ? sharedCompLine(events) : undefined,
     true,
     first?.competition,
   );
+}
+
+/**
+ * How a with-marks event is set: its `density`, the room in points under its table of victories for the
+ * tie notes, and each note's height (both estimated when not given).
+ */
+export type EventFit = { density: number; notesSpace?: number; noteHeights?: number[] };
+
+/**
+ * `resultsDocument`, with each with-marks event set as roomily as still keeps it to its three pages, by
+ * laying it out with `measure` (`measurePdf`): to find where its tie notes start and how tall each is,
+ * so they fill one column down the page before the next, then to check it fits. An event too large
+ * even at `MAX_DENSITY` is set at that.
+ */
+export async function fittedResultsDocument(
+  events: EventData[],
+  style: ResultsStyle,
+  singleEvent: boolean,
+  measure: (
+    doc: TDocumentDefinitions,
+  ) => Promise<{ pages: number; starts?: Map<string, { page: number; top: number }> }>,
+): Promise<TDocumentDefinitions> {
+  if (style !== 'withMarks') return resultsDocument(events, style, singleEvent);
+  const fits = new Map<EventData, EventFit>();
+  for (const d of events.filter((e) => e.result.complete)) {
+    let fit: EventFit = { density: 0 };
+    for (let density = 0; density <= MAX_DENSITY; density++) {
+      const layout = await measure(resultsDocument([d], style, singleEvent, () => ({ density })));
+      const notes = layout.starts?.get(NOTES_ID);
+      // The notes start on the table of victories' page, the event's second, if the table fits there.
+      fit = { density };
+      if (!notes || notes.page !== 2) {
+        if (!notes && layout.pages <= 3) break; // no ties to note
+        continue;
+      }
+      const tops = (await measure(notesMeasureDocument(d, density)!)).starts;
+      const top = (id: string) => tops?.get(id)?.top;
+      const noteHeights = noteBlocks(d, density).blocks.map((_, i) => {
+        // Each block ends where the next starts; the last where the marker after it does.
+        const [from, to] = [top(`note-${i}`), top(`note-${i + 1}`)];
+        return from !== undefined && to !== undefined ? to - from : NaN;
+      });
+      fit = {
+        density,
+        notesSpace: LANDSCAPE_BOTTOM - notes.top,
+        ...(noteHeights.every(Number.isFinite) && { noteHeights }),
+      };
+      if ((await measure(resultsDocument([d], style, singleEvent, () => fit))).pages <= 3) break;
+    }
+    fits.set(d, fit);
+  }
+  return resultsDocument(events, style, singleEvent, (d) => fits.get(d) ?? { density: 0 });
 }
 
 /** Judges' sheets are handed out loose, one or more per official, so they carry no page numbers. */

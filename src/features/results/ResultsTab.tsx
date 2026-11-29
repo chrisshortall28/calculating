@@ -1,9 +1,10 @@
 import { Accordion, Alert, Badge, Card, Group, Stack, Table, Text, Title } from '@mantine/core';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { useJudges, useSkaters } from '../../app/data';
 import { byId, entryClub, entryHeading, entryName } from '../../domain/entryName';
 import { factorSummary, markKeyLabel } from '../../domain/segments';
-import type { CompEvent, Competition } from '../../domain/types';
+import type { Segment } from '../../domain/segments';
+import type { CompEvent, Competition, Entry, SegmentKey } from '../../domain/types';
 import { formatTenths } from '../../marks/parseMark';
 import { officialsLine } from '../../pdf/documents';
 import {
@@ -20,7 +21,7 @@ import { markKey, useEventResult } from '../scoring/useEventResult';
 import { RuleBadge, TieExplanations } from './PlacementRule';
 
 export function ResultsTab({ event }: { event: CompEvent; competition: Competition }) {
-  const { loading, segments, entries, markMap, result, segmentResults } = useEventResult(event);
+  const { loading, segments, entries, markMap, result } = useEventResult(event);
   const skaters = byId(useSkaters(event.competitionId));
   const judgeMap = byId(useJudges(event.competitionId));
   if (loading) return null;
@@ -120,7 +121,7 @@ export function ResultsTab({ event }: { event: CompEvent; competition: Competiti
         </Card>
       )}
 
-      <Accordion variant="separated" multiple defaultValue={['victories', ...segments.map((s) => s.id)]}>
+      <Accordion variant="separated" multiple defaultValue={['victories', 'marks']}>
         {result.complete && (
           <Accordion.Item value="victories">
             <Accordion.Control>
@@ -136,92 +137,169 @@ export function ResultsTab({ event }: { event: CompEvent; competition: Competiti
             </Accordion.Panel>
           </Accordion.Item>
         )}
-        {segments.map((seg, si) => {
-          const sr = result.segments[si]!;
-          // This part scored on its own, so its places and ranks can be shown (once its marks are in).
-          const own = segmentResults[si]!;
-          const placeOf = new Map(own.overall.map((o) => [o.entryId, o]));
-          const rows = sr.complete ? own.overall.map((o) => entryMap.get(o.entryId)!) : entries;
-          return (
-            <Accordion.Item key={seg.id} value={seg.id}>
-              <Accordion.Control>
-                <Group>
-                  <Text fw={600}>{seg.name}</Text>
-                  <Badge variant="light" color={sr.complete ? 'green' : 'yellow'}>
-                    {sr.complete ? 'Complete' : `${sr.missingMarks} missing`}
-                  </Badge>
-                </Group>
-              </Accordion.Control>
-              <Accordion.Panel>
-                <Table.ScrollContainer minWidth={400}>
-                  <Table withColumnBorders fz="sm">
-                    <Table.Thead>
-                      <Table.Tr>
-                        {sr.complete && <Table.Th rowSpan={2}>Place</Table.Th>}
-                        <Table.Th rowSpan={2}>{entryHeading[event.entryType]}</Table.Th>
-                        {event.judgeIds.map((j, ji) => (
-                          <Table.Th key={j} ta="center" colSpan={seg.markKeys.length + (sr.complete ? 1 : 0)}>
-                            J{ji + 1} {judgeMap.get(occupant(event, seg.id, j))?.name}
-                          </Table.Th>
-                        ))}
-                      </Table.Tr>
-                      <Table.Tr>
-                        {event.judgeIds.map((j) => (
-                          <Fragment key={j}>
-                            {seg.markKeys.map((k) => (
-                              <Table.Th key={k} ta="center">
-                                {seg.markKeys.length > 1 ? markKeyLabel(k) : 'Mark'}
-                              </Table.Th>
-                            ))}
-                            {sr.complete && (
-                              <Table.Th ta="center" title="This judge’s ranking for this part, by sum">
-                                Rank
-                              </Table.Th>
-                            )}
-                          </Fragment>
-                        ))}
-                      </Table.Tr>
-                    </Table.Thead>
-                    <Table.Tbody>
-                      {rows.map((e) => {
-                        const o = placeOf.get(e.id);
-                        return (
-                          <Table.Tr key={e.id}>
-                            {sr.complete && (
-                              <Table.Td fw={700}>
-                                {o?.place}
-                                {o?.tied && '='}
-                              </Table.Td>
-                            )}
-                            <Table.Td>{entryName(e, skaters)}</Table.Td>
-                            {event.judgeIds.map((j) => (
-                              <Fragment key={j}>
-                                {seg.markKeys.map((k) => (
-                                  <Table.Td key={k} ta="center">
-                                    {formatTenths(
-                                      markMap.get(markKey(k, occupant(event, seg.id, j), e.id)),
-                                    ) || '—'}
-                                  </Table.Td>
-                                ))}
-                                {sr.complete && (
-                                  <Table.Td ta="center" c="dimmed">
-                                    {sr.ordinals.get(j)?.get(e.id)}
-                                  </Table.Td>
-                                )}
-                              </Fragment>
-                            ))}
-                          </Table.Tr>
-                        );
-                      })}
-                    </Table.Tbody>
-                  </Table>
-                </Table.ScrollContainer>
-              </Accordion.Panel>
-            </Accordion.Item>
-          );
-        })}
+        <Accordion.Item value="marks">
+          <Accordion.Control>
+            <Group>
+              <Text fw={600}>Judges’ marks</Text>
+              {!result.complete && (
+                <Badge variant="light" color="yellow">
+                  {result.missingMarks} missing
+                </Badge>
+              )}
+            </Group>
+          </Accordion.Control>
+          <Accordion.Panel>
+            <MarksTable
+              event={event}
+              segments={segments}
+              // In placing order once the result is in; until then, in skating order.
+              rows={result.complete ? result.overall.map((o) => entryMap.get(o.entryId)!) : entries}
+              placeOf={result.complete ? new Map(result.overall.map((o) => [o.entryId, o])) : undefined}
+              mark={(k, seat, entryId) => markMap.get(markKey(k, seat, entryId))}
+              judgeName={(id) => judgeMap.get(id)?.name}
+              entryLabel={(e) => entryName(e, skaters)}
+            />
+          </Accordion.Panel>
+        </Accordion.Item>
       </Accordion>
     </Stack>
+  );
+}
+
+/** A rule down the left of each part's group of columns. */
+const PART_BORDER = {
+  borderLeft: '1px solid light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3))',
+};
+
+/**
+ * Every judge's marks in one table: a row per entry and a group of columns per part, with a column per
+ * judge (and per A/B mark), like the with-marks results PDF. `placeOf` adds a Place column (once the
+ * result is in); a judge sitting in for one part is named in that part's J heading.
+ */
+function MarksTable({
+  event,
+  segments,
+  rows,
+  placeOf,
+  mark,
+  judgeName,
+  entryLabel,
+}: {
+  event: CompEvent;
+  segments: Segment[];
+  rows: Entry[];
+  placeOf?: Map<string, { place: number; tied: boolean }>;
+  mark: (k: SegmentKey, seat: string, entryId: string) => number | undefined;
+  judgeName: (id: string) => string | undefined;
+  entryLabel: (e: Entry) => string;
+}) {
+  const multi = segments.some((s) => s.markKeys.length > 1);
+  const headRows = multi ? 3 : 2;
+  // A light heatmap over the marks: the lowest mark in the table untinted, the highest most strongly.
+  const all = rows.flatMap((e) =>
+    segments.flatMap((seg) =>
+      event.judgeIds.flatMap((j) =>
+        seg.markKeys.map((k) => mark(k, occupant(event, seg.id, j), e.id)).filter((m) => m !== undefined),
+      ),
+    ),
+  );
+  const [low, high] = [Math.min(...all), Math.max(...all)];
+  const heat = (m: number | undefined) =>
+    m === undefined || high <= low
+      ? undefined
+      : `color-mix(in srgb, var(--mantine-color-blue-6) ${Math.round(((m - low) / (high - low)) * 30)}%, transparent)`;
+  return (
+    <Table.ScrollContainer minWidth={400}>
+      <Table fz="sm" striped>
+        <Table.Thead>
+          <Table.Tr>
+            {placeOf && (
+              <Table.Th w={60} rowSpan={headRows}>
+                Place
+              </Table.Th>
+            )}
+            <Table.Th rowSpan={headRows}>{entryHeading[event.entryType]}</Table.Th>
+            {segments.map((seg) => (
+              <Table.Th
+                key={seg.id}
+                ta="center"
+                colSpan={event.judgeIds.length * seg.markKeys.length}
+                style={PART_BORDER}
+              >
+                {seg.name}
+              </Table.Th>
+            ))}
+          </Table.Tr>
+          <Table.Tr>
+            {segments.map((seg) =>
+              event.judgeIds.map((j, ji) => (
+                <Table.Th
+                  key={`${seg.id}-${j}`}
+                  ta="center"
+                  colSpan={seg.markKeys.length}
+                  rowSpan={multi && seg.markKeys.length === 1 ? 2 : 1}
+                  title={judgeName(occupant(event, seg.id, j))}
+                  style={ji === 0 ? PART_BORDER : undefined}
+                >
+                  J{ji + 1}
+                </Table.Th>
+              )),
+            )}
+          </Table.Tr>
+          {multi && (
+            <Table.Tr>
+              {segments.map((seg) =>
+                seg.markKeys.length === 1
+                  ? null
+                  : event.judgeIds.map((j, ji) =>
+                      seg.markKeys.map((k, ki) => (
+                        <Table.Th
+                          key={`${seg.id}-${j}-${k}`}
+                          ta="center"
+                          style={ji === 0 && ki === 0 ? PART_BORDER : undefined}
+                        >
+                          {markKeyLabel(k)}
+                        </Table.Th>
+                      )),
+                    ),
+              )}
+            </Table.Tr>
+          )}
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.map((e) => {
+            const o = placeOf?.get(e.id);
+            return (
+              <Table.Tr key={e.id}>
+                {placeOf && (
+                  <Table.Td fw={700}>
+                    {o?.place}
+                    {o?.tied && '='}
+                  </Table.Td>
+                )}
+                <Table.Td style={{ whiteSpace: 'nowrap' }}>{entryLabel(e)}</Table.Td>
+                {segments.map((seg) =>
+                  event.judgeIds.map((j, ji) =>
+                    seg.markKeys.map((k, ki) => {
+                      const m = mark(k, occupant(event, seg.id, j), e.id);
+                      return (
+                        <Table.Td
+                          key={`${seg.id}-${j}-${k}`}
+                          ta="center"
+                          style={{ ...(ji === 0 && ki === 0 ? PART_BORDER : {}), background: heat(m) }}
+                        >
+                          {formatTenths(m) || '—'}
+                        </Table.Td>
+                      );
+                    }),
+                  ),
+                )}
+              </Table.Tr>
+            );
+          })}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
   );
 }
 

@@ -63,6 +63,18 @@
   letter-spacing: 0.08em;
 }
 
+/* Several days ("17–18" over "OCT", or "30–1" over "SEP–OCT"): smaller, to fit the tile. */
+.dateTile[data-range] .day {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  margin-bottom: 3px;
+}
+
+.dateTile[data-range] .month {
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
 .name {
   font-family: var(--mantine-headings-font-family);
   font-weight: 800;

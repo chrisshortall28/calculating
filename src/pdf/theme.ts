@@ -2,6 +2,7 @@ import { isLightColor, luminance } from '@mantine/core';
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { clubColors, DEFAULT_PRIMARY, onColor } from '../app/clubColors';
 import type { Competition } from '../domain/types';
+import type { EventRow } from './loadEvent';
 
 // The look the programme, skating order and results PDFs share: the club colours across the top of each
 // page, a title band for each event, and lightly ruled tables.
@@ -80,6 +81,19 @@ export function eventBand(
 }
 
 type Margins = [number, number, number, number];
+
+/**
+ * An entry's name as pdfmake text. A duo or pair's "Anna Beale & Ryan Murphy" is a piece per skater that never
+ * wraps inside, so a narrow column breaks it as "Anna Beale &" / "Ryan Murphy". Any other name (a solo skater, a
+ * team's name) is plain text that wraps as usual.
+ */
+export function entryNameText(row: Pick<EventRow, 'name' | 'skaterIds'>): string | Content[] {
+  const names = row.name.split(' & ');
+  if (row.skaterIds.length < 2 || names.length !== row.skaterIds.length) return row.name;
+  return names.flatMap((n, i) =>
+    i < names.length - 1 ? [{ text: `${n} &`, noWrap: true }, ' '] : [{ text: n, noWrap: true }],
+  );
+}
 
 /** Small grey column headings; goes in a document's `styles` as `progTh`. */
 export const tableHeadingStyle: NonNullable<TDocumentDefinitions['styles']>[string] = {

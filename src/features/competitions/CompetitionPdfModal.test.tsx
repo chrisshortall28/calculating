@@ -190,4 +190,39 @@ describe('CompetitionPdfModal', () => {
     expect(target.competitionId).toBe(competition.id);
     expect([name, style]).toEqual(['Spring Open', 'withMarks']);
   });
+
+  it('shows no day choice for a competition of one day', async () => {
+    const { competition } = await seed();
+    renderModal(competition);
+    fireEvent.click(await screen.findByText('Results'));
+    await screen.findByText('Which events (2/2)');
+    expect(screen.queryByText('All days')).toBeNull();
+  });
+
+  it('ticks one day’s events when a day is picked, and names the file after the day', async () => {
+    const { competition, ids } = await seed();
+    await repo.updateCompetition(competition.id, { days: 2 });
+    await repo.updateEvent(ids[1]!, { day: 2 });
+    renderModal(competition);
+    fireEvent.click(await screen.findByText('Results'));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Day 2' }));
+    expect(screen.getByText('Which events (1/2)')).toBeTruthy();
+    expect((screen.getByLabelText('Junior') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Novice') as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByText('Create results'));
+    await waitFor(() => expect(actions.printResults).toHaveBeenCalledTimes(1));
+    const [target, name] = actions.printResults.mock.calls[0] as unknown as [
+      { eventIds: Set<string> },
+      string,
+    ];
+    expect([...target.eventIds]).toEqual([ids[1]]);
+    expect(name).toBe('Spring Open (Day 2)');
+
+    // Another tab keeps its own day; All days ticks everything again.
+    fireEvent.click(screen.getByText('Skating order'));
+    expect(screen.getByText('Which events (2/2)')).toBeTruthy();
+    fireEvent.click(screen.getByText('Results'));
+    fireEvent.click(screen.getByRole('radio', { name: 'All days' }));
+    expect(screen.getByText('Which events (2/2)')).toBeTruthy();
+  });
 });

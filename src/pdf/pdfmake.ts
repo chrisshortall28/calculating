@@ -24,6 +24,32 @@ export async function pdfBlob(doc: TDocumentDefinitions): Promise<Blob> {
 }
 
 /**
+ * Lays the document out without showing it: how many pages it has, and where each node with an `id` starts
+ * (nodes that begin with a forced page break are not reported). The document's own `pageBreakBefore` is replaced.
+ */
+export async function measurePdf(doc: TDocumentDefinitions) {
+  const pdfMake = await getPdfMake();
+  let pages = 0;
+  const starts = new Map<string, { page: number; top: number }>();
+  const { footer } = doc;
+  await pdfMake
+    .createPdf({
+      ...doc,
+      footer: (page, count, size) => {
+        pages = count;
+        return typeof footer === 'function' ? footer(page, count, size) : (footer ?? null);
+      },
+      pageBreakBefore: (node) => {
+        if (node.id)
+          starts.set(node.id, { page: node.startPosition.pageNumber, top: node.startPosition.top });
+        return false;
+      },
+    })
+    .getBlob();
+  return { pages, starts };
+}
+
+/**
  * Opens the PDF in a new tab for printing. The tab is opened synchronously (while the click's
  * user activation is still valid, so it isn't blocked as a pop-up) and filled in once the PDF
  * is ready; if pop-ups are blocked anyway, the file is downloaded instead.

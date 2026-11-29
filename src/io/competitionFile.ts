@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { db, newId } from '../db/db';
-import { statusForEntries } from '../db/repo';
+import { sortEventsByDay, statusForEntries } from '../db/repo';
+import { dayCount, eventDay, MAX_DAYS } from '../domain/days';
 import { hasPartOrders } from '../domain/startOrder';
 import { hasSwaps } from '../domain/panels';
 import { NO_FACTORS } from '../domain/segments';
@@ -16,6 +17,9 @@ export const ORDERS_FORMAT_VERSION = 4;
 
 /** 5: events with an event number (`number`). Only written when an event has one. */
 export const NUMBERS_FORMAT_VERSION = 5;
+
+/** 6: competitions over several days (`days`, and events' `day`). Only written when a competition has more than one. */
+export const DAYS_FORMAT_VERSION = 6;
 
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
 
@@ -34,12 +38,14 @@ const fileSchema = z.object({
     z.literal(SWAPS_FORMAT_VERSION),
     z.literal(ORDERS_FORMAT_VERSION),
     z.literal(NUMBERS_FORMAT_VERSION),
+    z.literal(DAYS_FORMAT_VERSION),
   ]),
   exportedAt: z.string(),
   competition: z.object({
     id: z.string(),
     name: z.string(),
     date: z.string(),
+    days: z.number().int().min(1).max(MAX_DAYS).optional(),
     venue: z.string(),
     primaryColor: hexColor.optional(),
     secondaryColor: hexColor.optional(),
@@ -59,6 +65,7 @@ const fileSchema = z.object({
       competitionId: z.string(),
       name: z.string(),
       number: z.string().optional(),
+      day: z.number().int().min(1).max(MAX_DAYS).optional(),
       order: z.number(),
       entryType: z.enum(['solo', 'duo', 'couples', 'team', 'single', 'pairs']),
       compulsoryDanceIds: z.array(z.string()).max(MAX_COMPULSORY_DANCES),
@@ -127,13 +134,16 @@ export async function exportCompetition(competitionId: Id): Promise<CompetitionF
   const eventIds = events.map((e) => e.id);
   return {
     app: 'podium',
-    formatVersion: events.some((e) => e.number)
-      ? NUMBERS_FORMAT_VERSION
-      : events.some(hasPartOrders)
-        ? ORDERS_FORMAT_VERSION
-        : events.some(hasSwaps)
-          ? SWAPS_FORMAT_VERSION
-          : FORMAT_VERSION,
+    formatVersion:
+      dayCount(competition) > 1 || events.some((e) => (e.day ?? 1) > 1)
+        ? DAYS_FORMAT_VERSION
+        : events.some((e) => e.number)
+          ? NUMBERS_FORMAT_VERSION
+          : events.some(hasPartOrders)
+            ? ORDERS_FORMAT_VERSION
+            : events.some(hasSwaps)
+              ? SWAPS_FORMAT_VERSION
+              : FORMAT_VERSION,
     exportedAt: new Date().toISOString(),
     competition,
     dances: await db.dances.where({ competitionId }).toArray(),
@@ -293,6 +303,8 @@ export async function importEventsInto(file: CompetitionFile, competitionId: Id)
         id: fresh(e.id),
         competitionId,
         order: firstOrder + i,
+        // On the same day of this competition, or its last day if it has fewer.
+        day: eventDay(e, target) > 1 ? eventDay(e, target) : undefined,
         compulsoryDanceIds: e.compulsoryDanceIds.map(fresh),
         judgeIds: e.judgeIds.map(fresh),
         ...(e.judgeSwaps ? { judgeSwaps: remapSwaps(e.judgeSwaps, fresh) } : {}),
@@ -321,6 +333,7 @@ export async function importEventsInto(file: CompetitionFile, competitionId: Id)
           : m.segmentKey,
       })),
     );
+    await sortEventsByDay(competitionId);
     await db.competitions.update(competitionId, { updatedAt: Date.now() });
   });
   return file.events.length;

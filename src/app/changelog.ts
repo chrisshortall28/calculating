@@ -8,6 +8,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.0',
+    date: '2026-11-29',
+    changes: [
+      'Competitions over several days: set how many days a competition runs in its details, and choose each event’s day. The Events tab lists the events under each day, and they can be dragged from one day to another. The competition’s PDF window can pick a day’s events for skating orders, judge sheets and results, and results and judge sheets show the date of the event’s day.',
+      'Results with marks PDF, ready to hand out as printed: each event now has three pages, each under the event’s title: the results and officials; the table of victories, with how every tie was resolved beneath it; and all the judges’ marks in one table, in placing order. Each page is kept whole, never split onto the next, and larger events are set a little smaller so they still fit.',
+      'Programme PDF, ready to print as it comes: the booklet always has a multiple of 4 pages, so it folds with no blank pages, with Notes pages to fill any gap and a back cover with the competition’s name, date and venue. Events are listed day by day, with each day starting a new page. Dance and figure names and duos’ names no longer break in awkward places, and who skates each dance or figure first is listed under the skaters. The default welcome message now reads “Welcome to the …” with the competition’s name and venue.',
+      'Skating order: where a dance, figure or programme starts from a different skater, or has its own order, the scoring grid, judge sheets and skating order PDF number the skaters 1, 2, 3… in the order they skate it.',
+      'Results tab: the judges’ marks are now one table, in placing order, with a column for each judge in each dance, figure or programme.',
+      'PDF window: the pictures of each PDF now match it more closely, including whether it prints portrait or landscape.',
+    ],
+  },
+  {
     version: '1.8.0',
     date: '2026-11-15',
     changes: [

@@ -50,6 +50,15 @@ event's place in the running order (`EventData.number`). `.pod` files use format
 (`NUMBERS_FORMAT_VERSION`). Calculating For Windows files have no number field: the export writes "2A Name" (`legacyEventName`) and the import splits a
 leading number off again (`splitEventNumber`).
 
+**Days.** `Competition.date` is the first day and `days` how many (unset = 1); `CompEvent.day` counts from 1 (unset = day
+1), so competitions and files from before days are one-day competitions unchanged. Day 1 and a single day are stored as unset.
+Events' `order` is always sorted by day (`createEvent`, `updateEvent`, `arrangeEvents`, `updateCompetition` and
+`importEventsInto` keep it so, via `sortEventsByDay` in `repo.ts`), so anything listing events by `order` lists them day by day
+and the running-order numbers continue across days. `domain/days.ts` has the dates, labels (`dayLabel`, `formatDateRange`,
+`dateTile`), grouping (`byDay`) and the Events tab's list of day headers and events (`dayList`, `placementsFromList`). Every
+day control is hidden for one day. `.pod` files use format 6 only for several days (`DAYS_FORMAT_VERSION`); legacy export
+keeps the first date in every file, because legacy import groups files into competitions by date.
+
 **Judges by section.** `CompEvent.judgeIds` are *seats* (J1…Jn); `judgeSwaps` (segment id → seat → substitute,
 optional) puts another judge in a seat for one dance/figure/programme (`src/domain/panels.ts`). Marks stay keyed
 by the judge who gave them. The scoring engine works in seats and is unchanged: **always read marks through
@@ -75,12 +84,14 @@ values, `judgeTies`, the victories table), and `src/scoring/rules.ts` turns it i
 **Where results appear.** The Results tab (`src/features/results/`) and the `standard` and
 `withMarks` results PDF styles (`src/pdf/documents.ts`) must show how every tied place was
 resolved: the rule number in a Rule column (blank for rule 5), with fuller explanations in the app
-and in the with-marks PDF. The `guest` style shows placings only — no scores, rules or rule key. The Scoring tab shows no event result (CIPA has no per-dance places; per-judge dance rankings in the
+and in the with-marks PDF. The with-marks PDF gives each event three pages under its title bar (results and officials;
+table of victories with the tie notes in columns; every judge's marks in one table), and `fittedResultsDocument` sets each
+event as roomily as still keeps every section on its own page (`MAX_DENSITY` levels, measured with `measurePdf`). The `guest` style shows placings only — no scores, rules or rule key. The Scoring tab shows no event result (CIPA has no per-dance places; per-judge dance rankings in the
 grid are display-only).
 
 **Rotating start order.** Optional (`Competition.rotateStartOrder` default, `CompEvent.rotateStartOrder` override);
 display-only, never read by `src/scoring/`. `src/domain/startOrder.ts` works out the first skater of each compulsory
-dance/figure; judge sheets with several dances on one sheet, the by-judge grid and the Entries tab only mark them — rows stay in `startOrder`. The by-dance mark grid (Scoring tab) and per-dance/figure judge sheets (`judgeSheetPage` in `documents.ts`) list each rotating dance/figure from its first skater (`rows` rotated in `ScoringTab.tsx`), keeping each skater's start number.
+dance/figure; judge sheets with several dances on one sheet, the by-judge grid and the Entries tab only mark them — rows stay in `startOrder`. The by-dance mark grid (Scoring tab) and per-dance/figure judge sheets (`judgeSheetPage` in `documents.ts`) list each rotating dance/figure from its first skater (`rows` rotated in `ScoringTab.tsx`), numbered 1, 2, 3… as skated rather than by start number (as is any part with its own order, and the skating order PDF).
 
 **Skating order for later parts.** `CompEvent.partOrders` (optional; segment id `fd`/`sp`/`lp` → entry ids) gives a
 free part that follows others its own order; without it the part follows `Entry.startOrder`. `domain/startOrder.ts`
@@ -93,7 +104,7 @@ event has some (`ORDERS_FORMAT_VERSION`). Legacy files keep one start-order list
 before any `await`. An event's PDF button (beside its tabs) opens `EventPdfModal`, a launchpad that stays open
 and offers skating order (`skatingOrder.ts`), judge sheets (`JudgeSheetOptions`: combined or a sheet per part,
 any subset of parts) and the three results styles (for the whole event, or from one kind of part alone once those parts are marked: `domain/resultScopes.ts`, `pdf/scopedResults.ts`), each with a conceptual preview (`PdfPreviews.tsx`, drawn
-CSS, not the PDF). The competition's PDFs button opens the matching `CompetitionPdfModal`: the spectators' programme (`programme.ts`; A5, where every other PDF is A4), plus
+CSS, not the PDF). The competition's PDFs button opens the matching `CompetitionPdfModal`: the spectators' programme (`programme.ts`; A5, where every other PDF is A4; `bookletProgramme` lays it out several times with `measurePdf` to reach a multiple of 4 pages, first moving events to new pages, then adding Notes pages before the back cover), plus
 skating order, judge sheets and results for all events or the ticked ones (`eventIds` on the actions' target). The programme's welcome message is edited and saved there too (not on the Settings tab). Document builders in `documents.ts` are pure and tested by flattening the content tree
 to text (`src/pdf/documents.test.ts`).
 

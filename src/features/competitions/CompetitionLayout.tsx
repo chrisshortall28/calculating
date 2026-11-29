@@ -17,8 +17,8 @@ import {
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { IconJudge } from '../../app/IconJudge';
 import { PersistentStoragePrompt } from '../../app/PersistentStoragePrompt';
-import { useCompetition } from '../../app/data';
-import { formatLongDate } from '../../app/format';
+import { useCompetition, useEvents } from '../../app/data';
+import { formatDateRange } from '../../domain/days';
 import { clubColors } from '../../app/clubColors';
 import { HeroMeta, HeroTabs, PageHero } from '../../app/PageHero';
 import { updateCompetition } from '../../db/repo';
@@ -40,6 +40,7 @@ const TABS = [
 export function CompetitionLayout() {
   const { compId } = useParams();
   const competition = useCompetition(compId);
+  const eventDays = useEvents(compId ?? '')?.map((e) => e.day ?? 1);
   const navigate = useNavigate();
   const location = useLocation();
   const exportCompetition = useExportCompetition();
@@ -110,7 +111,7 @@ export function CompetitionLayout() {
         meta={
           <>
             {competition.date && (
-              <HeroMeta icon={<IconCalendarEvent size={16} />}>{formatLongDate(competition.date)}</HeroMeta>
+              <HeroMeta icon={<IconCalendarEvent size={16} />}>{formatDateRange(competition)}</HeroMeta>
             )}
             {competition.venue && <HeroMeta icon={<IconMapPin size={16} />}>{competition.venue}</HeroMeta>}
           </>
@@ -136,6 +137,7 @@ export function CompetitionLayout() {
       <Modal opened={editing} onClose={closeEdit} title="Edit competition details">
         <CompetitionDetailsForm
           initial={detailsOf(competition)}
+          eventDays={eventDays}
           submitLabel="Save"
           onSubmit={async (values) => {
             await updateCompetition(competition.id, values);
