@@ -129,8 +129,8 @@ describe('results PDF from some of the parts', () => {
     const pages = resultsPages([scopedEventData(d, 'compulsory')!], 'standard');
     const t = texts(pages);
     expect(t).toContain('Event — Compulsory dances');
-    expect(t).toContain('Based on Dance A, Dance B');
-    expect(texts(resultsPages([d], 'standard'))).not.toContain('Based on Dance A, Dance B');
+    expect(t).toContain('Results for Dance A, Dance B');
+    expect(texts(resultsPages([d], 'standard'))).not.toContain('Results for Dance A, Dance B');
   });
 
   it('shows only the chosen parts in the with-marks tables', () => {

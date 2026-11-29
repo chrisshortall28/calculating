@@ -333,7 +333,7 @@ export function EventPdfModal({
                           s.scope === 'final'
                             ? 'Every part, once all the marks are in.'
                             : s.ready
-                              ? `Based on ${s.marked.join(', ')}${s.waiting.length ? `; ${s.waiting.join(', ')} not fully marked yet` : ''}.`
+                              ? `Results for ${s.marked.join(', ')}${s.waiting.length ? `; ${s.waiting.join(', ')} not fully marked yet` : ''}.`
                               : 'Not fully marked yet.'
                         }
                       />
