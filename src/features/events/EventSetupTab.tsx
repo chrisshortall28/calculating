@@ -23,6 +23,7 @@ export function EventSetupTab({ event }: { event: CompEvent }) {
         number: values.number,
         day: values.day,
         splits: values.splits,
+        laterOrderAfterResults: values.laterOrderAfterResults,
       });
       notifications.show({ color: 'green', message: 'Event saved' });
       return;
@@ -76,6 +77,7 @@ export function EventSetupTab({ event }: { event: CompEvent }) {
             factors: event.factors,
             day: event.day,
             splits: event.splits,
+            laterOrderAfterResults: event.laterOrderAfterResults,
           }}
           submitLabel="Save"
           onSubmit={save}

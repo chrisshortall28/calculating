@@ -108,6 +108,21 @@ describe('split events in the PDFs', () => {
     expect(at('Split – Compulsory Dances')).toBeGreaterThan(-1);
     expect(at('Split – Compulsory Dances')).toBeLessThan(at('Other'));
     expect(at('Other')).toBeLessThan(at('Split – Free Dance'));
+    // The free dance's skating order comes from the results of the compulsory dances.
+    expect(doc).toContain('The skating order will be published after the Compulsory Dances.');
+    expect(doc.filter((t) => t === 'Amy')).toHaveLength(2); // the compulsory dances' and Other's lists
+  });
+
+  it('lists a later sub-event’s skaters when its order is not set from results, or once it is saved', () => {
+    const [split, other] = events();
+    for (const event of [
+      { ...split.event, laterOrderAfterResults: false },
+      { ...split.event, partOrders: { fd: ['e1', 'e0'] } },
+    ]) {
+      const doc = texts(programmeDocument(split.competition, [{ ...split, event }, other]).content);
+      expect(doc.some((t) => t.startsWith('The skating order will be published'))).toBe(false);
+      expect(doc.filter((t) => t === 'Amy')).toHaveLength(3);
+    }
   });
 
   it('chooses final and sub-event results, in running order', () => {

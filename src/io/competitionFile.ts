@@ -97,6 +97,7 @@ const fileSchema = z.object({
           }),
         )
         .optional(),
+      laterOrderAfterResults: z.boolean().optional(),
       status: z.enum(['setup', 'ready', 'scoring', 'final']),
     }),
   ),

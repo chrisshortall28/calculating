@@ -37,7 +37,14 @@ export interface EventData {
   /** Set when the results are from one kind of part alone rather than the whole event (see `scopedResults.ts`). */
   scope?: { label: string; basedOn: string[]; notMarked: string[] };
   /** Set when this is one sub-event of a split event (see `running.ts`): its place id and label. */
-  subEvent?: { id: string; label: string; index: number; count: number };
+  subEvent?: {
+    id: string;
+    label: string;
+    index: number;
+    count: number;
+    /** Its skating order is still to come, after this (the sub-event before it); see `orderStillToCome`. */
+    orderAfter?: string;
+  };
 }
 
 /** Loads one event and scores it, outside React (for PDF generation). */

@@ -118,6 +118,24 @@ export function subEvents(ev: CompEvent, segments: readonly Segment[]): SubEvent
   });
 }
 
+/**
+ * Whether the sub-event's skating order is still to come: the event's later skating orders are set from the
+ * results before them (`laterOrderAfterResults`, unset = yes), this sub-event starts with a free part that
+ * follows others (the parts that can have an order of their own), and no order is saved for that part yet.
+ */
+export function orderStillToCome(
+  ev: Pick<CompEvent, 'laterOrderAfterResults' | 'partOrders'>,
+  sub: Pick<SubEvent, 'index' | 'segments'>,
+): boolean {
+  const first = sub.segments[0];
+  return (
+    sub.index > 0 &&
+    ev.laterOrderAfterResults !== false &&
+    first?.kind === 'free' &&
+    !ev.partOrders?.[first.id]?.length
+  );
+}
+
 /** The sub-event's full title: "2A • Novice Solo Dance – Free Dance"; the event's own title when not split. */
 export const subEventTitle = (ev: Pick<CompEvent, 'name' | 'number'>, sub: Pick<SubEvent, 'label'>) =>
   sub.label ? `${eventTitle(ev)} – ${sub.label}` : eventTitle(ev);

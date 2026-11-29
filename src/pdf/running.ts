@@ -1,4 +1,4 @@
-import { subEvents, type SubEvent } from '../domain/splits';
+import { orderStillToCome, subEvents, type SubEvent } from '../domain/splits';
 import { inSegmentOrder } from '../domain/startOrder';
 import type { EventData } from './loadEvent';
 
@@ -39,6 +39,14 @@ export function subEventView(d: EventData, sub: SubEvent): EventData {
     segments: sub.segments,
     rows: order,
     firstSkaters: reordered ? new Map() : d.firstSkaters,
-    subEvent: { id: sub.id, label: sub.label, index: sub.index, count: sub.count },
+    subEvent: {
+      id: sub.id,
+      label: sub.label,
+      index: sub.index,
+      count: sub.count,
+      ...(orderStillToCome(d.event, sub) && {
+        orderAfter: subEvents(d.event, d.segments)[sub.index - 1]!.label,
+      }),
+    },
   };
 }

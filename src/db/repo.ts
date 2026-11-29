@@ -242,6 +242,7 @@ export async function createEvent(
     | 'hasShort'
     | 'hasLong'
     | 'factors'
+    | 'laterOrderAfterResults'
   > & { day?: number; splits?: SplitChoice[] },
 ) {
   const id = newId();

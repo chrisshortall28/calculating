@@ -189,6 +189,8 @@ the same day with other events in between (`CompEvent.splits`, `src/domain/split
 still scored and placed as one; only the Events tab, the programme, skating order and judge sheets follow
 the sub-events, and a split event's judge sheets have no Total points or Place. Each sub-event can also
 have results of its own, from its parts alone at face value, as the results from one kind of part are.
+By default a later sub-event that starts with a free part has its skating order set from the results before it
+(`laterOrderAfterResults`), and until that order is saved the programme says it will be published after them.
 
 ### Compulsory figures
 

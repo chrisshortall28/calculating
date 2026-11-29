@@ -83,6 +83,12 @@ export interface CompEvent {
    * for an event skated in one go (see `domain/splits.ts`).
    */
   splits?: EventSplit[];
+  /**
+   * A split event: whether the skating order of a later sub-event that starts with a free part is set from the
+   * results of the sub-events before it (lowest placed first), so isn't known until they are scored. Unset =
+   * yes; stored only as `false`.
+   */
+  laterOrderAfterResults?: boolean;
   status: EventStatus;
 }
 

@@ -87,6 +87,9 @@ export function nameList(names: string[], gap = 1): Content[] {
   });
 }
 
+/** In place of a later sub-event's skating order, when it is set from the results of the one before. */
+export const orderToComeText = (before: string) => `The skating order will be published after the ${before}.`;
+
 /** "Quickstep: Mia Lee (no. 3)": who skates a rotating dance or figure first, and their place in the order. */
 export const skatesFirstText = (part: string, name: string, number: number) =>
   `${part}: ${name} (no. ${number})`;
@@ -267,30 +270,36 @@ function eventSection(c: Competition, d: EventData): Content {
   const order: Content =
     d.rows.length === 0
       ? { text: 'Entries to be confirmed.', italics: true, color: '#555' }
-      : {
-          table: {
-            headerRows: 1,
-            widths: [28, '*', '*'],
-            body: [
-              [
-                { text: 'Order', style: 'progTh', alignment: 'center' },
-                { text: entryHeading[type], style: 'progTh' },
-                { text: 'Club', style: 'progTh' },
+      : d.subEvent?.orderAfter
+        ? {
+            text: orderToComeText(d.subEvent.orderAfter),
+            italics: true,
+            color: '#555',
+          }
+        : {
+            table: {
+              headerRows: 1,
+              widths: [28, '*', '*'],
+              body: [
+                [
+                  { text: 'Order', style: 'progTh', alignment: 'center' },
+                  { text: entryHeading[type], style: 'progTh' },
+                  { text: 'Club', style: 'progTh' },
+                ],
+                ...d.rows.map((r, i): TableCell[] => [
+                  { text: String(i + 1), bold: true, color: ink, alignment: 'center', fontSize: 11 },
+                  {
+                    stack: [
+                      { text: entryNameText(r), bold: true, fontSize: 10 },
+                      ...(r.members ? [{ text: r.members, fontSize: 8, color: '#555' }] : []),
+                    ],
+                  },
+                  { text: r.club, color: '#444' },
+                ]),
               ],
-              ...d.rows.map((r, i): TableCell[] => [
-                { text: String(i + 1), bold: true, color: ink, alignment: 'center', fontSize: 11 },
-                {
-                  stack: [
-                    { text: entryNameText(r), bold: true, fontSize: 10 },
-                    ...(r.members ? [{ text: r.members, fontSize: 8, color: '#555' }] : []),
-                  ],
-                },
-                { text: r.club, color: '#444' },
-              ]),
-            ],
-          },
-          layout: ruledTable(c).layout,
-        };
+            },
+            layout: ruledTable(c).layout,
+          };
   const skatesFirst: Content[] = firsts.length
     ? [
         {

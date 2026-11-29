@@ -67,7 +67,9 @@ order), `subEvents` (parts and automatic labels) and `misplacedSubEvent` (the Ev
 never reads it. Skating order, judge sheets and the programme go by `pdf/running.ts` (`inRunningOrder`,
 `subEventView`); a split event's combined judge sheets come per sub-event with no totals; `chosenResults` /
 `subEventResults` in `pdf/scopedResults.ts` give a sub-event's results from its parts alone, and the competition PDF
-modal lists them in a tree under each split event (`final:<eventId>`, `part:<slot id>`). `.pod` files use format 7
+modal lists them in a tree under each split event (`final:<eventId>`, `part:<slot id>`). `laterOrderAfterResults` (unset =
+yes): a later sub-event starting with a free part has its order set from the results before it, so until its part
+order is saved the programme says it will be published (`orderStillToCome`). `.pod` files use format 7
 only when an event is split (`SPLITS_FORMAT_VERSION`); legacy export ignores splits.
 
 **Judges by section.** `CompEvent.judgeIds` are *seats* (J1…Jn); `judgeSwaps` (segment id → seat → substitute,

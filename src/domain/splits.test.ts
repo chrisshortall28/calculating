@@ -4,6 +4,7 @@ import {
   arrangeRunningOrder,
   isSplit,
   misplacedSubEvent,
+  orderStillToCome,
   runningOrder,
   subEventLabel,
   subEvents,
@@ -99,5 +100,24 @@ describe('splits', () => {
     const slots = runningOrder([a, b]);
     expect(misplacedSubEvent(['a', 'b', 'a/fd'], slots)).toBeUndefined();
     expect(misplacedSubEvent(['a/fd', 'a', 'b'], slots)?.id).toBe('a/fd');
+  });
+});
+
+describe('orderStillToCome', () => {
+  const e = ev('a', {
+    splits: [
+      { from: 'cd:blues', order: 1 },
+      { from: 'fd', order: 2 },
+    ],
+  });
+  const subs = subEvents(e, eventSegments(e, dances));
+
+  it('is true for a later sub-event starting with a free part, until its order is saved', () => {
+    expect(subs.map((s) => orderStillToCome(e, s))).toEqual([false, false, true]);
+    expect(orderStillToCome({ ...e, partOrders: { fd: ['x'] } }, subs[2]!)).toBe(false);
+  });
+
+  it('is false when the event’s later orders are not set from results', () => {
+    expect(orderStillToCome({ ...e, laterOrderAfterResults: false }, subs[2]!)).toBe(false);
   });
 });

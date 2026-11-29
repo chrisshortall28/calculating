@@ -47,11 +47,17 @@ export type EventDetails = Pick<
   | 'hasLong'
   | 'factors'
   | 'rotateStartOrder'
+  | 'laterOrderAfterResults'
 > & { day?: number; splits?: SplitChoice[] };
 
 /** Factors as the Calculator types them (1.5), rather than as stored (150 hundredths). */
 type Factor = number | string; // NumberInput gives a string while a number is part-typed ("1.")
-type FormValues = Omit<EventDetails, 'discipline' | 'factors' | 'number' | 'day' | 'splits'> & {
+type FormValues = Omit<
+  EventDetails,
+  'discipline' | 'factors' | 'number' | 'day' | 'splits' | 'laterOrderAfterResults'
+> & {
+  /** A split event's later skating orders are set from the results before them. */
+  laterOrderAfterResults: boolean;
   day: number;
   /** Each later sub-event: the part it starts with and its day. Empty for an event skated in one go. */
   splits: { from: string; day: number }[];
@@ -110,6 +116,7 @@ const emptyEvent: FormValues = {
   rotateStartOrder: 'default',
   day: 1,
   splits: [],
+  laterOrderAfterResults: true,
 };
 
 export function EventDetailsForm({
@@ -152,6 +159,7 @@ export function EventDetailsForm({
           factors: toDecimal(initial.factors),
           day: initial.day ?? 1,
           splits: (initial.splits ?? []).map((s) => ({ from: s.from, day: s.day ?? 1 })),
+          laterOrderAfterResults: initial.laterOrderAfterResults !== false,
         }
       : { ...emptyEvent, day: defaultDay },
     validate: {
@@ -262,6 +270,8 @@ export function EventDetailsForm({
       number: values.number.trim() || undefined,
       day,
       splits: chosenSplits,
+      // Stored only when turned off, for a split event.
+      laterOrderAfterResults: chosenSplits.length > 0 && !values.laterOrderAfterResults ? false : undefined,
     };
     await onSubmit(
       values.discipline === 'figures'
@@ -582,6 +592,14 @@ export function EventDetailsForm({
                     );
                   })}
               </Stack>
+            )}
+            {splits.some((s) => segments.find((g) => g.id === s.from)?.kind === 'free') && (
+              <Checkbox
+                mt="sm"
+                label={`Set the ${v.discipline === 'figures' ? 'programmes’' : 'free dance’s'} skating order from the results before it`}
+                description="The skating order of a later sub-event is decided once the sub-events before it are scored, lowest placed first (on the Entries tab, Set from results so far). Until then, the programme says it will be published after them."
+                {...form.getInputProps('laterOrderAfterResults', { type: 'checkbox' })}
+              />
             )}
             {splits.length > 0 && (
               <Text size="xs" c="dimmed" mt={6}>
