@@ -68,7 +68,7 @@ afterEach(cleanup);
 describe('EventSetupTab when the event is final', () => {
   it('leaves only the number and name, and saving, available', async () => {
     renderTab(await seed(true));
-    expect(await screen.findByText(/only its number, name and day can be changed/)).toBeTruthy();
+    expect(await screen.findByText(/only its number, name, day and sub-events can be changed/)).toBeTruthy();
     const name = screen.getByLabelText(/Event name/) as HTMLInputElement;
     const number = screen.getByLabelText('Number') as HTMLInputElement;
     expect(name.matches(':disabled')).toBe(false);
@@ -110,7 +110,7 @@ describe('EventSetupTab when the event is final', () => {
   it('is fully editable while the event is not final', async () => {
     renderTab(await seed(false));
     await screen.findByLabelText(/Event name/);
-    expect(screen.queryByText(/only its number, name and day can be changed/)).toBeNull();
+    expect(screen.queryByText(/only its number, name, day and sub-events can be changed/)).toBeNull();
     expect([...document.querySelectorAll('fieldset input')].every((e) => !e.matches(':disabled'))).toBe(true);
     expect(
       (screen.getByText('Delete event').closest('button') as HTMLButtonElement).matches(':disabled'),
