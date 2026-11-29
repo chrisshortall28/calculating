@@ -539,70 +539,129 @@ function victoriesTable(d: EventData, density = 0): Content[] {
   ];
 }
 
+/** Where a landscape page's content ends: its height less the bottom margin. */
+const LANDSCAPE_BOTTOM = 595 - 40;
+const NOTES_GAP = 18;
+/** The tie notes' block, which `fittedResultsDocument` finds on the page to learn the room left for it. */
+const NOTES_ID = 'tie-notes';
+
 /**
- * How each tie on majority victories was resolved, and any equal sums from one judge (rule 3), in two
- * columns to keep them on the page with the table of victories.
+ * Rough room left under an event's table of victories when it has not been measured: the page less the
+ * title bar, the table's rows and the notes under it.
  */
-function tieNotes(d: EventData, density = 0): Content[] {
+function estimatedNotesSpace(d: EventData, density: number) {
+  const size = Math.max(5, (d.rows.length > 20 ? 6 : d.rows.length > 12 ? 7 : 8) - density * 0.5);
+  const row = size * 1.17 + 2 * at(density, [4, 2.5, 1.5, 1]);
+  const top = 36 + 75 + 18 + (factorSummary(d.event) ? 13 : 0);
+  return LANDSCAPE_BOTTOM - top - (d.rows.length + 2) * row - 26;
+}
+
+/**
+ * How each tie on majority victories was resolved, and any equal sums from one judge (rule 3), in
+ * columns under the table of victories: the first filled down to the foot of the page (`space`, in
+ * points) before the next is begun. `heights` are the blocks' measured heights (`notesMeasureDocument`);
+ * without them they are estimated.
+ */
+function tieNotes(
+  d: EventData,
+  density = 0,
+  space = estimatedNotesSpace(d, density),
+  heights?: number[],
+): Content[] {
+  const { blocks, count } = noteBlocks(d, density);
+  if (blocks.length === 0) return [];
+  // Fill each column down the page before starting the next; the last takes whatever is left. Estimated
+  // heights keep some room in hand.
+  const room = Math.max(space - 4, 0) * (heights ? 1 : 0.92);
+  const columns: Content[][] = Array.from({ length: count }, () => []);
+  let column = 0;
+  let used = 0;
+  blocks.forEach((b, i) => {
+    const height = heights?.[i] ?? b.height;
+    if (used > 0 && used + height > room && column < count - 1) {
+      column++;
+      used = 0;
+    }
+    columns[column]!.push(b.content);
+    used += height;
+  });
+  return [
+    {
+      id: NOTES_ID,
+      columns: columns.map((stack) => (stack.length ? { stack } : { text: '' })),
+      columnGap: NOTES_GAP,
+      margin: [0, 4, 0, 0],
+    } as Content,
+  ];
+}
+
+/** The tie notes one after another in a single column on a very tall page, for measuring each one's height. */
+function notesMeasureDocument(d: EventData, density: number): TDocumentDefinitions | undefined {
+  const { blocks, columnWidth } = noteBlocks(d, density);
+  if (blocks.length === 0) return undefined;
+  return {
+    ...document([
+      ...blocks.map((b, i) => ({ stack: [b.content], id: `note-${i}` })),
+      { text: ' ', id: `note-${blocks.length}` },
+    ]),
+    pageSize: { width: columnWidth + 72, height: 14400 },
+    pageOrientation: 'portrait',
+  };
+}
+
+/** The tie notes' blocks, each with an estimate of its height, and the columns they go in. */
+function noteBlocks(d: EventData, density: number) {
   const name = (id: string) => d.rows.find((r) => r.id === id)?.name ?? '?';
   const judge = (id: string) => `J${d.judges.findIndex((j) => j.id === id) + 1}`;
   const ties = d.result.steps.filter((s) => s.rule !== '5');
-  // Each block with its height in lines, roughly, to share them evenly between the columns.
-  const blocks: { content: Content; lines: number }[] = [];
+  // Two columns, three when the event is set tightest.
+  const count = density >= 2 ? 3 : 2;
+  const columnWidth = (LANDSCAPE_WIDTH - NOTES_GAP * (count - 1)) / count;
+  const headingSize = at(density, [12, 11, 10, 9]);
+  const titleSize = at(density, [9, 8, 7.5, 7]);
+  const smallSize = at(density, [8, 7.5, 7, 6.5]);
+  const gap = at(density, [3, 2, 1.5, 1]);
+  // A text's height in points, wrapped to the column (Roboto averages about half an em a character).
+  const tall = (text: string, size: number) =>
+    Math.ceil((text.length * size * 0.52) / columnWidth) * size * 1.17;
+  const headingHeight = headingSize * 1.17 + 9;
+  // Each block with its height, roughly, to fill the columns in turn.
+  const blocks: { content: Content; height: number }[] = [];
   const heading = (text: string) =>
-    ({ text, style: 'h2', fontSize: at(density, [12, 11, 10, 9]), margin: [0, 6, 0, 3] }) as Content;
-  const small = (text: string) => ({ text, style: 'small', fontSize: at(density, [8, 7.5, 7, 6.5]) });
+    ({ text, style: 'h2', fontSize: headingSize, margin: [0, 6, 0, 3] }) as Content;
+  const small = (text: string) => ({ text, style: 'small', fontSize: smallSize });
   ties.forEach((s, i) => {
     const lines = explainStep(s, name);
+    const title = `${ordinalLabel(s.place)}${s.entryIds.length > 1 ? '=' : ''} ${s.entryIds.map(name).join(', ')}`;
     blocks.push({
-      lines: lines.length + 1 + (i === 0 ? 2 : 0),
+      height:
+        (i === 0 ? headingHeight : 0) +
+        tall(`${title} — rule ${ruleLabel(s.rule)}`, titleSize) +
+        lines.reduce((h, line) => h + tall(line, smallSize), 0) +
+        gap,
       content: {
         stack: [
           ...(i === 0 ? [heading('How ties were resolved')] : []),
           {
-            text: [
-              {
-                text: `${ordinalLabel(s.place)}${s.entryIds.length > 1 ? '=' : ''} ${s.entryIds.map(name).join(', ')}`,
-                bold: true,
-              },
-              ` — rule ${ruleLabel(s.rule)}`,
-            ],
-            fontSize: at(density, [9, 8, 7.5, 7]),
+            text: [{ text: title, bold: true }, ` — rule ${ruleLabel(s.rule)}`],
+            fontSize: titleSize,
           },
           ...lines.map(small),
         ],
-        margin: [0, 0, 0, at(density, [3, 2, 1.5, 1])],
+        margin: [0, 0, 0, gap],
       },
     });
   });
-  d.result.judgeTies.forEach((t, i) =>
+  d.result.judgeTies.forEach((t, i) => {
+    const text = explainJudgeTie(t, name, judge);
     blocks.push({
-      lines: 1 + (i === 0 ? 2 : 0),
+      height: (i === 0 ? headingHeight : 0) + tall(text, smallSize),
       content: {
-        stack: [
-          ...(i === 0 ? [heading('Equal sums from one judge (rule 3)')] : []),
-          small(explainJudgeTie(t, name, judge)),
-        ],
+        stack: [...(i === 0 ? [heading('Equal sums from one judge (rule 3)')] : []), small(text)],
       },
-    }),
-  );
-  if (blocks.length === 0) return [];
-  // Two columns, three when the event is set tightest; each filled to about its share of the lines.
-  const count = density >= 2 ? 3 : 2;
-  const share = blocks.reduce((n, b) => n + b.lines, 0) / count;
-  const columns: Content[][] = Array.from({ length: count }, () => []);
-  let height = 0;
-  for (const b of blocks) {
-    columns[Math.min(count - 1, Math.floor(height / share))]!.push(b.content);
-    height += b.lines;
-  }
-  return [
-    {
-      columns: columns.map((stack) => ({ stack })),
-      columnGap: 18,
-      margin: [0, 4, 0, 0],
-    },
-  ];
+    });
+  });
+  return { blocks, count, columnWidth };
 }
 
 /**
@@ -697,12 +756,12 @@ const sharesPages = (style: ResultsStyle) => style !== 'withMarks';
 /**
  * Each complete event's results. With marks, an event has three pages, each under its title bar: the
  * results and officials; the table of victories with how each tie was resolved; every judge's marks.
- * `density` sets how tightly each with-marks event is set (see `MAX_DENSITY`).
+ * `fit` sets how tightly each with-marks event is set (see `EventFit`).
  */
 export function resultsPages(
   events: EventData[],
   style: ResultsStyle,
-  density: (d: EventData) => number = () => 0,
+  fit: (d: EventData) => EventFit = () => ({ density: 0 }),
 ): Content[] {
   const complete = events.filter((d) => d.result.complete);
   const header = (d: EventData, page?: string) =>
@@ -720,10 +779,14 @@ export function resultsPages(
   if (style === 'withMarks')
     return withPageBreaks(
       complete.flatMap((d) => {
-        const level = density(d);
+        const { density: level, notesSpace, noteHeights } = fit(d);
         return [
           [...header(d), ...results(d, level)],
-          [...header(d, 'Table of victories'), ...victoriesTable(d, level), ...tieNotes(d, level)],
+          [
+            ...header(d, 'Table of victories'),
+            ...victoriesTable(d, level),
+            ...tieNotes(d, level, notesSpace, noteHeights),
+          ],
           [...header(d, 'Judges’ marks'), ...marksTable(d, level)],
         ];
       }),
@@ -751,11 +814,11 @@ export function resultsDocument(
   events: EventData[],
   style: ResultsStyle,
   singleEvent = false,
-  density?: (d: EventData) => number,
+  fit?: (d: EventData) => EventFit,
 ): TDocumentDefinitions {
   const first = events[0];
   return document(
-    resultsPages(events, style, density),
+    resultsPages(events, style, fit),
     singleEvent || style === 'withMarks',
     sharesPages(style) && first ? sharedCompLine(events) : undefined,
     true,
@@ -764,25 +827,55 @@ export function resultsDocument(
 }
 
 /**
+ * How a with-marks event is set: its `density`, the room in points under its table of victories for the
+ * tie notes, and each note's height (both estimated when not given).
+ */
+export type EventFit = { density: number; notesSpace?: number; noteHeights?: number[] };
+
+/**
  * `resultsDocument`, with each with-marks event set as roomily as still keeps it to its three pages, by
- * laying it out with `measure` (`measurePdf`). An event too large even at `MAX_DENSITY` is set at that.
+ * laying it out with `measure` (`measurePdf`): to find where its tie notes start and how tall each is,
+ * so they fill one column down the page before the next, then to check it fits. An event too large
+ * even at `MAX_DENSITY` is set at that.
  */
 export async function fittedResultsDocument(
   events: EventData[],
   style: ResultsStyle,
   singleEvent: boolean,
-  measure: (doc: TDocumentDefinitions) => Promise<{ pages: number }>,
+  measure: (
+    doc: TDocumentDefinitions,
+  ) => Promise<{ pages: number; starts?: Map<string, { page: number; top: number }> }>,
 ): Promise<TDocumentDefinitions> {
   if (style !== 'withMarks') return resultsDocument(events, style, singleEvent);
-  const levels = new Map<EventData, number>();
+  const fits = new Map<EventData, EventFit>();
   for (const d of events.filter((e) => e.result.complete)) {
-    let level = 0;
-    const fits = async () =>
-      (await measure(resultsDocument([d], style, singleEvent, () => level))).pages <= 3;
-    while (level < MAX_DENSITY && !(await fits())) level++;
-    levels.set(d, level);
+    let fit: EventFit = { density: 0 };
+    for (let density = 0; density <= MAX_DENSITY; density++) {
+      const layout = await measure(resultsDocument([d], style, singleEvent, () => ({ density })));
+      const notes = layout.starts?.get(NOTES_ID);
+      // The notes start on the table of victories' page, the event's second, if the table fits there.
+      fit = { density };
+      if (!notes || notes.page !== 2) {
+        if (!notes && layout.pages <= 3) break; // no ties to note
+        continue;
+      }
+      const tops = (await measure(notesMeasureDocument(d, density)!)).starts;
+      const top = (id: string) => tops?.get(id)?.top;
+      const noteHeights = noteBlocks(d, density).blocks.map((_, i) => {
+        // Each block ends where the next starts; the last where the marker after it does.
+        const [from, to] = [top(`note-${i}`), top(`note-${i + 1}`)];
+        return from !== undefined && to !== undefined ? to - from : NaN;
+      });
+      fit = {
+        density,
+        notesSpace: LANDSCAPE_BOTTOM - notes.top,
+        ...(noteHeights.every(Number.isFinite) && { noteHeights }),
+      };
+      if ((await measure(resultsDocument([d], style, singleEvent, () => fit))).pages <= 3) break;
+    }
+    fits.set(d, fit);
   }
-  return resultsDocument(events, style, singleEvent, (d) => levels.get(d) ?? 0);
+  return resultsDocument(events, style, singleEvent, (d) => fits.get(d) ?? { density: 0 });
 }
 
 /** Judges' sheets are handed out loose, one or more per official, so they carry no page numbers. */

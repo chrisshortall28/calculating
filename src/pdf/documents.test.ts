@@ -338,6 +338,37 @@ describe('judgeSheets', () => {
     await expect(fittedResultsDocument([small], 'standard', true, never)).resolves.toBeDefined();
   });
 
+  it('fills the first column of tie notes down the page before starting the next', () => {
+    const d = sampleEvent();
+    const mark = () => 50; // every mark equal: a tie, and equal sums from every judge
+    const tied = {
+      ...d,
+      mark,
+      result: calculateEvent({
+        entryIds: ['e0', 'e1'],
+        judgeIds: d.judges.map((j) => j.id),
+        segments: d.segments,
+        mark,
+        tieBreakMarks: [],
+      }),
+    };
+    const columns = (notesSpace: number) => {
+      let found: number[] = [];
+      JSON.stringify(
+        resultsPages([tied], 'withMarks', () => ({ density: 0, notesSpace, noteHeights: [40, 20, 20, 20] })),
+        (_k, v) => {
+          if (v?.id === 'tie-notes')
+            found = v.columns.map((c: { stack?: unknown[] }) => c.stack?.length ?? 0);
+          return v;
+        },
+      );
+      return found;
+    };
+    const blocks = 1 + tied.result.judgeTies.length;
+    expect(columns(500)).toEqual([blocks, 0]); // room for everything in the first column
+    expect(columns(70)).toEqual([2, blocks - 2]); // 40 + 20 fill it; the rest go in the second
+  });
+
   it('puts every judge’s marks in one table, a column group per part', () => {
     const d = sampleEvent();
     const marks = resultsPages([d], 'withMarks')[2]!;
