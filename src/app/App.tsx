@@ -40,8 +40,9 @@ const router = createBrowserRouter(
       ],
     },
   ],
-  // Served from a sub-path on GitHub Pages (e.g. /calculating/).
-  { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' },
+  // Served from a sub-path on GitHub Pages (/calculating/). Keep the trailing slash: links home must be
+  // /calculating/, inside the installed app's scope, or Chrome shows its "outside the app" bar.
+  { basename: import.meta.env.BASE_URL },
 );
 
 export function App() {
