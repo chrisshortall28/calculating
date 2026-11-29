@@ -59,7 +59,7 @@ and the running-order numbers continue across days. `domain/days.ts` has the dat
 day control is hidden for one day. `.pod` files use format 6 only for several days (`DAYS_FORMAT_VERSION`); legacy export
 keeps the first date in every file, because legacy import groups files into competitions by date.
 
-**Split events.** `CompEvent.splits` (optional; each `{ from: segment id, day?, order }`) splits an event into
+**Split events.** (The app calls them "sections"; the code says sub-events.) `CompEvent.splits` (optional; each `{ from: segment id, day?, order }`) splits an event into
 sub-events, each a run of its parts at its own place in the running order; the first sub-event is the event itself
 (its `day` and `order`), and splits' `order` shares the events' numbering. `domain/splits.ts` has the places
 (`Slot`, `runningOrder`, `arrangeRunningOrder`, which `sortEventsByDay` uses to keep each event's sub-events in

@@ -282,7 +282,7 @@ export function EventPdfModal({
               )}
               {layout === 'combined' && split && (
                 <Text size="xs" c="dimmed">
-                  The event is split, so each sub-event has its own sheets, with no Total points or Place.
+                  The event is split, so each section has its own sheets, with no Total points or Place.
                 </Text>
               )}
               {layout === 'combined' &&

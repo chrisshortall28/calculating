@@ -527,14 +527,14 @@ export function EventDetailsForm({
         </Box>
         {segments.length > 1 && (
           <Input.Wrapper
-            label="Sub-events"
+            label="Sections"
             data-sub-events
             description={`Skate some parts at another place in the running order, such as the ${v.discipline === 'figures' ? 'free programme' : 'free dance'} on another day or later in the day. The event is still scored as one.`}
             inputWrapperOrder={['label', 'description', 'input']}
           >
             <Switch
               mt={6}
-              label="Split into sub-events"
+              label="Split into sections"
               checked={splits.length > 0}
               onChange={(e) =>
                 e.currentTarget.checked ? startSplitting() : form.setFieldValue('splits', [])
@@ -603,8 +603,7 @@ export function EventDetailsForm({
             )}
             {splits.length > 0 && (
               <Text size="xs" c="dimmed" mt={6}>
-                Each sub-event has its own place in the running order on the Events tab, where you can drag
-                it.
+                Each section has its own place in the running order on the Events tab, where you can drag it.
               </Text>
             )}
           </Input.Wrapper>

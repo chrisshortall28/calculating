@@ -16,7 +16,7 @@ export function EventSetupTab({ event }: { event: CompEvent }) {
   const locked = isFinal(event);
 
   const save = async (values: Parameters<typeof updateEvent>[1]) => {
-    // A final event keeps its parts, entry type and settings: only its number, name, day and sub-events can change.
+    // A final event keeps its parts, entry type and settings: only its number, name, day and sections can change.
     if (locked) {
       await updateEvent(event.id, {
         name: values.name,
@@ -55,8 +55,8 @@ export function EventSetupTab({ event }: { event: CompEvent }) {
     <Stack maw={640}>
       {locked && (
         <Alert color="yellow" variant="light" icon={<IconLock size={18} />}>
-          This event is marked final, so only its number, name, day and sub-events can be changed. Unlock it
-          on the Scoring tab to change anything else.
+          This event is marked final, so only its number, name, day and sections can be changed. Unlock it on
+          the Scoring tab to change anything else.
         </Alert>
       )}
       <Card withBorder>

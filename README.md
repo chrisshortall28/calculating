@@ -29,7 +29,7 @@ and results PDFs ready to print.
   club-coloured covers and each event's skating order.
 - 📅 **One day or several.** A competition can run over several days: put each event on its day, and
   the programme is laid out by day, with results, skating order and judge sheets printable a day at a time.
-  An event can be split into sub-events, such as the compulsory dances on one day and the free dance the
+  An event can be split into sections, such as the compulsory dances on one day and the free dance the
   next, each at its own place in the running order, and still scored as one event.
 - 📴 **Works offline.** Podium is an installable app that runs entirely in the browser, with no
   server and no sign-in. Your data stays on your device.
@@ -183,13 +183,13 @@ follows the start order, so older events and files are unchanged. Display only: 
 
 ### Split events
 
-An event can be split, between any two of its parts and as often as needed, into sub-events skated at
+An event can be split, between any two of its parts and as often as needed, into sections skated at
 their own places in the running order: the compulsory dances on day 1 and the free dance on day 2, or later
 the same day with other events in between (`CompEvent.splits`, `src/domain/splits.ts`). The event is
 still scored and placed as one; only the Events tab, the programme, skating order and judge sheets follow
-the sub-events, and a split event's judge sheets have no Total points or Place. Each sub-event can also
+the sections, and a split event's judge sheets have no Total points or Place. Each section can also
 have results of its own, from its parts alone at face value, as the results from one kind of part are.
-By default a later sub-event that starts with a free part has its skating order set from the results before it
+By default a later section that starts with a free part has its skating order set from the results before it
 (`laterOrderAfterResults`), and until that order is saved the programme says it will be published after them.
 
 ### Compulsory figures
