@@ -532,12 +532,21 @@ export function EventDetailsForm({
             />
             {splits.length > 0 && (
               <Stack gap={4} mt="xs" className={classes.splitList}>
+                {/* Each sub-event's day sits at its top: the first is the event's own day. */}
+                {competition && days > 1 && (
+                  <DayChoice
+                    competition={competition}
+                    label=""
+                    value={Math.min(v.day, days)}
+                    onChange={(day) => form.setFieldValue('day', day)}
+                  />
+                )}
                 {segments.map((s, i) => {
                   const split = splits.find((x) => x.from === s.id);
                   return (
                     <Stack key={s.id} gap={4}>
                       {i > 0 && (
-                        <Group gap="sm" className={split ? classes.splitHere : classes.splitLine}>
+                        <Stack gap={4} className={split ? classes.splitHere : classes.splitLine}>
                           <Checkbox
                             size="xs"
                             label="Split here"
@@ -552,7 +561,7 @@ export function EventDetailsForm({
                               onChange={(day) => setSplitDay(s.id, day)}
                             />
                           )}
-                        </Group>
+                        </Stack>
                       )}
                       <Text size="sm" pl="md">
                         {s.name}
