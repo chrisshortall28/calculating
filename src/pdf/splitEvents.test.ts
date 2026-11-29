@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SegmentKey } from '../domain/types';
 import { calculateEvent } from '../scoring';
-import { judgeSheets } from './documents';
+import { judgeSheets, resultsPages } from './documents';
 import type { EventData } from './loadEvent';
 import { programmeDocument } from './programme';
 import { chosenResults, finalResultsId, subEventResultsId } from './scopedResults';
@@ -132,6 +132,12 @@ describe('split events in the PDFs', () => {
     expect(
       names(new Set([subEventResultsId('split'), finalResultsId('other'), subEventResultsId('split/fd')])),
     ).toEqual(['Split: Compulsory Dances', 'Other', 'Split: Free Dance']);
+    // The final results are subtitled when some of the event's sub-events' results are in the PDF too.
+    const subtitles = (chosen: Set<string>) =>
+      texts(resultsPages(chosenResults(events(), chosen), 'standard')).filter((t) => t === 'Final Results')
+        .length;
+    expect(subtitles(new Set([finalResultsId('split'), subEventResultsId('split/fd')]))).toBe(1);
+    expect(subtitles(new Set([finalResultsId('split'), finalResultsId('other')]))).toBe(0);
     const fd = chosenResults(events(), new Set([subEventResultsId('split/fd')]))[0]!;
     // The free dance alone: Beth wins it.
     expect(fd.result.complete).toBe(true);

@@ -790,7 +790,9 @@ export function resultsPages(
     eventHeader(
       d,
       d.event.name + (d.scope ? ` — ${d.scope.label}` : ''),
-      [d.scope && `Based on ${d.scope.basedOn.join(', ')}`, page].filter(Boolean).join(' · ') || undefined,
+      [d.scope && `Based on ${d.scope.basedOn.join(', ')}`, d.finalResults && 'Final Results', page]
+        .filter(Boolean)
+        .join(' · ') || undefined,
       !sharesPages(style),
     );
   const results = (d: EventData, level = 0): Content[] => [

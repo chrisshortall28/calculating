@@ -59,10 +59,13 @@ export const subEventResultsId = (slotId: string) => `part:${slotId}`;
  * place, and an event's final results at its last sub-event's.
  */
 export function chosenResults(events: EventData[], chosen?: ReadonlySet<string>): EventData[] {
-  return inRunningOrder(events).flatMap(({ d, sub }) => [
+  const list = inRunningOrder(events).flatMap(({ d, sub }) => [
     ...(sub.count > 1 && chosen?.has(subEventResultsId(sub.id))
       ? [subEventResults(d, sub.id)].filter((x) => x !== undefined)
       : []),
     ...(isLastSubEvent(sub) && (!chosen || chosen.has(finalResultsId(d.event.id))) ? [d] : []),
   ]);
+  // A split event's final results beside some of its sub-events' are subtitled, to tell them apart.
+  const withSubEvents = new Set(list.filter((d) => d.scope).map((d) => d.event.id));
+  return list.map((d) => (!d.scope && withSubEvents.has(d.event.id) ? { ...d, finalResults: true } : d));
 }
