@@ -170,15 +170,18 @@ export function JudgeSheetsPreview({
   );
 }
 
-/** The results page in one of its three styles. */
+/** The results page in one of its three styles, landscape or portrait as `resultsDocument` prints it. */
 export function ResultsPreview({
   style,
   entries,
   judges,
+  singleEvent = false,
 }: {
   style: 'standard' | 'withMarks' | 'guest';
   entries: number;
   judges: number;
+  /** One event's results are landscape in every style (stapled to its landscape judge sheets). */
+  singleEvent?: boolean;
 }) {
   const marks = style === 'withMarks' ? Math.min(Math.max(judges, 1), 4) : 0;
   const cols =
@@ -186,7 +189,7 @@ export function ResultsPreview({
   return (
     <div className={classes.stage} data-testid="results-preview">
       <div className={classes.pages}>
-        <Paper landscape={style === 'withMarks'}>
+        <Paper landscape={singleEvent || style === 'withMarks'}>
           <Heading
             title="Final results"
             side={style === 'guest' ? 'placings only' : style === 'withMarks' ? 'with marks' : undefined}

@@ -317,7 +317,7 @@ export function EventPdfModal({
                 </Alert>
               )}
             </Stack>
-            <ResultsPreview style={style} entries={entryCount} judges={judgeCount} />
+            <ResultsPreview style={style} entries={entryCount} judges={judgeCount} singleEvent />
           </SimpleGrid>
         )}
 
