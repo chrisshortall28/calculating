@@ -1,24 +1,22 @@
-import { eventTieBreakMarks } from '../domain/segments';
+import { eventTieBreakMarks, type Segment } from '../domain/segments';
 import { scopeLabel, scopeOfSegment, type ResultsScope } from '../domain/resultScopes';
 import { calculateEvent } from '../scoring';
 import type { EventData } from './loadEvent';
+import { inRunningOrder, isLastSubEvent } from './running';
 
 /**
- * The event as scored from one kind of part alone: only the parts of that kind which are fully marked
- * count, and they count at face value (the event's factors weigh the parts against each other, so they
- * have no place when the parts stand alone). Undefined when none of them is fully marked yet. The final
- * scope is the event itself.
+ * The event as scored from some of its parts alone: only those which are fully marked count, and they count at
+ * face value (the event's factors weigh the parts against each other, so they have no place when the parts
+ * stand alone). Undefined when none of them is fully marked yet.
  */
-export function scopedEventData(d: EventData, scope: ResultsScope): EventData | undefined {
-  if (scope === 'final') return d;
+function fromParts(d: EventData, parts: Segment[], label: string): EventData | undefined {
   const input = {
     entryIds: d.rows.map((r) => r.id),
     judgeIds: d.event.judgeIds,
     mark: d.mark,
     tieBreakMarks: eventTieBreakMarks(d.event),
   };
-  const ofKind = d.segments.filter((s) => scopeOfSegment(s.id) === scope);
-  const marked = ofKind.filter((s) => calculateEvent({ ...input, segments: [s] }).complete);
+  const marked = parts.filter((s) => calculateEvent({ ...input, segments: [s] }).complete);
   if (marked.length === 0) return undefined;
   const segments = marked.map((s) => ({ ...s, factor: 100 }));
   return {
@@ -26,9 +24,45 @@ export function scopedEventData(d: EventData, scope: ResultsScope): EventData | 
     segments,
     result: calculateEvent({ ...input, segments }),
     scope: {
-      label: scopeLabel[scope],
+      label,
       basedOn: marked.map((s) => s.name),
-      notMarked: ofKind.filter((s) => !marked.includes(s)).map((s) => s.name),
+      notMarked: parts.filter((s) => !marked.includes(s)).map((s) => s.name),
     },
   };
+}
+
+/**
+ * The event as scored from one kind of part alone (see `fromParts`), once some of those parts are marked. The
+ * final scope is the event itself.
+ */
+export function scopedEventData(d: EventData, scope: ResultsScope): EventData | undefined {
+  if (scope === 'final') return d;
+  return fromParts(
+    d,
+    d.segments.filter((s) => scopeOfSegment(s.id) === scope),
+    scopeLabel[scope],
+  );
+}
+
+/** The results of one sub-event of a split event (by its place id), from its parts alone (see `fromParts`). */
+export function subEventResults(d: EventData, subEventId: string): EventData | undefined {
+  const sub = inRunningOrder([d]).find((i) => i.sub.id === subEventId)?.sub;
+  return sub && fromParts(d, sub.segments, sub.label);
+}
+
+/** Which results to create: an event's final results (`final:<eventId>`), or a sub-event's (`part:<place id>`). */
+export const finalResultsId = (eventId: string) => `final:${eventId}`;
+export const subEventResultsId = (slotId: string) => `part:${slotId}`;
+
+/**
+ * The results chosen (default: every event's final results), in running order: a sub-event's results at its
+ * place, and an event's final results at its last sub-event's.
+ */
+export function chosenResults(events: EventData[], chosen?: ReadonlySet<string>): EventData[] {
+  return inRunningOrder(events).flatMap(({ d, sub }) => [
+    ...(sub.count > 1 && chosen?.has(subEventResultsId(sub.id))
+      ? [subEventResults(d, sub.id)].filter((x) => x !== undefined)
+      : []),
+    ...(isLastSubEvent(sub) && (!chosen || chosen.has(finalResultsId(d.event.id))) ? [d] : []),
+  ]);
 }

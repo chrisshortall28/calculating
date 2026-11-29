@@ -3,6 +3,7 @@ import { dayCount, dayLabel, eventDay, formatDateRange } from '../domain/days';
 import { entryHeading, entryNoun } from '../domain/entryName';
 import type { Competition, EntryType } from '../domain/types';
 import type { EventData } from './loadEvent';
+import { inRunningOrder, subEventView } from './running';
 import { coverSwooshes } from './coverSwooshes';
 import { colourBand, entryNameText, eventBand, palette, ruledTable, tableHeadingStyle } from './theme';
 
@@ -91,7 +92,14 @@ export const skatesFirstText = (part: string, name: string, number: number) =>
   `${part}: ${name} (no. ${number})`;
 
 /** Destination id of an event's section, for the page numbers and links in the list of events. */
-const anchor = (d: EventData) => `event-${d.event.id}`;
+const anchor = (d: EventData) => `event-${d.subEvent?.id ?? d.event.id}`;
+
+/** The event's name, and a sub-event's label after it: "Novice Solo Dance – Free Dance". */
+const programmeName = (d: EventData) => (d.subEvent ? `${d.event.name} – ${d.subEvent.label}` : d.event.name);
+
+/** Each event, or each sub-event of a split event, at its place in the running order. */
+const programmeEvents = (events: EventData[]) =>
+  inRunningOrder(events).map(({ d, sub }) => subEventView(d, sub));
 
 // ---------------------------------------------------------------------------
 // Cover
@@ -155,7 +163,7 @@ function welcomePage(c: Competition, events: EventData[], listOnNewPage: boolean
     { text: d.number, bold: true, color: ink, alignment: 'right' },
     {
       stack: [
-        { text: unbroken(d.event.name), bold: true, linkToDestination: anchor(d) },
+        { text: unbroken(programmeName(d)), bold: true, linkToDestination: anchor(d) },
         ...(d.segments.length ? [{ text: nameList(danceNames(d)), fontSize: 8, color: '#555' }] : []),
       ],
     },
@@ -240,7 +248,7 @@ function eventSection(c: Competition, d: EventData): Content {
   const type = d.event.entryType;
   const band = eventBand(c, {
     number: d.number,
-    title: d.event.name,
+    title: programmeName(d),
     subtitle: entryCount(type, d.rows.length),
     id: anchor(d),
   });
@@ -399,6 +407,7 @@ export function programmeDocument(
   layout: BookletLayout = FLOWING,
 ): TDocumentDefinitions {
   const { ink } = palette(c);
+  events = programmeEvents(events);
   return {
     pageSize: 'A5',
     pageMargins: [MARGIN, TOP_MARGIN, MARGIN, 40],
@@ -464,7 +473,7 @@ export async function bookletProgramme(
   let layout = FLOWING;
   let laid = await measure(programmeDocument(c, events, layout));
   const target = Math.ceil(laid.pages / 4) * 4;
-  const candidates = [EVENTS_LIST, ...events.slice(1).map(anchor)];
+  const candidates = [EVENTS_LIST, ...programmeEvents(events).slice(1).map(anchor)];
   const tried = new Set<string>();
   for (let n = 1; laid.pages < target && n < MAX_LAYOUTS; n++) {
     const lowest = candidates

@@ -36,6 +36,8 @@ export interface EventData {
   result: EventResult;
   /** Set when the results are from one kind of part alone rather than the whole event (see `scopedResults.ts`). */
   scope?: { label: string; basedOn: string[]; notMarked: string[] };
+  /** Set when this is one sub-event of a split event (see `running.ts`): its place id and label. */
+  subEvent?: { id: string; label: string; index: number; count: number };
 }
 
 /** Loads one event and scores it, outside React (for PDF generation). */
