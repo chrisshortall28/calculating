@@ -531,44 +531,56 @@ export function EventDetailsForm({
               }
             />
             {splits.length > 0 && (
-              <Stack gap={4} mt="xs" className={classes.splitList}>
-                {/* Each sub-event's day sits at its top: the first is the event's own day. */}
-                {competition && days > 1 && (
-                  <DayChoice
-                    competition={competition}
-                    label=""
-                    value={Math.min(v.day, days)}
-                    onChange={(day) => form.setFieldValue('day', day)}
-                  />
-                )}
-                {segments.map((s, i) => {
-                  const split = splits.find((x) => x.from === s.id);
-                  return (
-                    <Stack key={s.id} gap={4}>
-                      {i > 0 && (
-                        <Stack gap={4} className={split ? classes.splitHere : classes.splitLine}>
+              <Stack gap="xs" mt="xs">
+                {/* A box for each sub-event: its Split here (after the first), its day, then its parts. */}
+                {segments
+                  .flatMap((s, i) => (i === 0 || splits.some((x) => x.from === s.id) ? [i] : []))
+                  .map((start, k, starts) => {
+                    const parts = segments.slice(start, starts[k + 1] ?? segments.length);
+                    const split = splits.find((x) => x.from === segments[start]!.id);
+                    return (
+                      <Stack key={start} gap={4} className={classes.subEvent}>
+                        {split && (
                           <Checkbox
                             size="xs"
                             label="Split here"
-                            checked={!!split}
-                            onChange={(e) => splitAt(s.id, e.currentTarget.checked, dayBefore(i))}
+                            checked
+                            onChange={() => splitAt(split.from, false, 1)}
                           />
-                          {split && competition && days > 1 && (
-                            <DayChoice
-                              competition={competition}
-                              label=""
-                              value={Math.max(Math.min(split.day, days), dayBefore(i))}
-                              onChange={(day) => setSplitDay(s.id, day)}
-                            />
-                          )}
-                        </Stack>
-                      )}
-                      <Text size="sm" pl="md">
-                        {s.name}
-                      </Text>
-                    </Stack>
-                  );
-                })}
+                        )}
+                        {competition && days > 1 && (
+                          <DayChoice
+                            competition={competition}
+                            label=""
+                            value={
+                              split
+                                ? Math.max(Math.min(split.day, days), dayBefore(start))
+                                : Math.min(v.day, days)
+                            }
+                            onChange={(day) =>
+                              split ? setSplitDay(split.from, day) : form.setFieldValue('day', day)
+                            }
+                          />
+                        )}
+                        {parts.map((s, j) => (
+                          <Stack key={s.id} gap={4}>
+                            {j > 0 && (
+                              <Checkbox
+                                size="xs"
+                                className={classes.splitLine}
+                                label="Split here"
+                                checked={false}
+                                onChange={() => splitAt(s.id, true, dayBefore(start + j))}
+                              />
+                            )}
+                            <Text size="sm" pl="md">
+                              {s.name}
+                            </Text>
+                          </Stack>
+                        ))}
+                      </Stack>
+                    );
+                  })}
               </Stack>
             )}
             {splits.length > 0 && (
