@@ -216,7 +216,7 @@ export function EventPdfModal({
             <Stack>
               <SkatingOrderPreview
                 entries={entryCount}
-                parts={orderParts.map((s) => ({ name: s.name, rotates: starts.has(s.id) }))}
+                parts={orderParts}
               />
               <Text size="xs" c="dimmed" ta="center">
                 {orderParts.length === 0

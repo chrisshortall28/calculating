@@ -44,7 +44,7 @@ export function SkatingOrderPreview({
   parts,
   entries,
 }: {
-  parts: { name: string; rotates: boolean }[];
+  parts: { name: string }[];
   entries: number;
 }) {
   const shown = parts.slice(0, MAX_PAGES);
@@ -54,20 +54,12 @@ export function SkatingOrderPreview({
         {shown.map((p, k) => (
           <Paper key={k}>
             <Heading title={p.name} side="Skating order" />
-            {rows(entries).map((i) => {
-              const n = i + 1;
-              const first = p.rotates && i === 0;
-              return (
-                <div
-                  key={i}
-                  className={`${classes.row} ${first ? classes.first : ''}`}
-                  style={{ gridTemplateColumns: '10px 1fr' }}
-                >
-                  <span className={classes.num}>{n}</span>
-                  <span className={`${classes.bar} ${i % 2 ? classes.short : ''}`} />
-                </div>
-              );
-            })}
+            {rows(entries).map((i) => (
+              <div key={i} className={classes.row} style={{ gridTemplateColumns: '10px 1fr' }}>
+                <span className={classes.num}>{i + 1}</span>
+                <span className={`${classes.bar} ${i % 2 ? classes.short : ''}`} />
+              </div>
+            ))}
           </Paper>
         ))}
         <More count={parts.length - shown.length} noun="page" />

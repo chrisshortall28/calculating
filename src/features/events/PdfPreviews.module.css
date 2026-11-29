@@ -91,11 +91,6 @@
   border-bottom: 0.5px solid var(--line);
 }
 
-.first {
-  background: color-mix(in srgb, var(--mantine-color-medal-5, #ffb018) 35%, transparent);
-  font-weight: 700;
-}
-
 .num {
   text-align: center;
 }
