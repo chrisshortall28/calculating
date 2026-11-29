@@ -1,0 +1,20 @@
+/* The event's parts in order, with where it is split into sub-events. */
+.splitList {
+  border-left: 2px solid var(--mantine-color-default-border);
+  padding: 2px 0 2px var(--mantine-spacing-xs);
+}
+
+/* Between two parts: a dashed rule with the "Split here" box. */
+.splitLine {
+  padding: 2px 0;
+  color: var(--mantine-color-dimmed);
+}
+
+/* Where a new sub-event starts: a band across the list. */
+.splitHere {
+  margin: 4px 0;
+  padding: 4px var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  border-top: 2px dashed var(--mantine-color-podium-5, var(--mantine-color-blue-5));
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}

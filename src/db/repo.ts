@@ -452,12 +452,6 @@ export async function deleteEvent(eventId: Id) {
   });
 }
 
-export async function reorderEvents(orderedIds: Id[]) {
-  await db.transaction('rw', db.events, async () => {
-    await Promise.all(orderedIds.map((id, order) => db.events.update(id, { order })));
-  });
-}
-
 // ---------- Skaters ----------
 
 export async function addSkater(competitionId: Id, data: Pick<Skater, 'name' | 'club'>) {

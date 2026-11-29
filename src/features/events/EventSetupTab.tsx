@@ -16,9 +16,14 @@ export function EventSetupTab({ event }: { event: CompEvent }) {
   const locked = isFinal(event);
 
   const save = async (values: Parameters<typeof updateEvent>[1]) => {
-    // A final event keeps its parts, entry type and settings: only its number, name and day can change.
+    // A final event keeps its parts, entry type and settings: only its number, name, day and sub-events can change.
     if (locked) {
-      await updateEvent(event.id, { name: values.name, number: values.number, day: values.day });
+      await updateEvent(event.id, {
+        name: values.name,
+        number: values.number,
+        day: values.day,
+        splits: values.splits,
+      });
       notifications.show({ color: 'green', message: 'Event saved' });
       return;
     }
@@ -49,7 +54,7 @@ export function EventSetupTab({ event }: { event: CompEvent }) {
     <Stack maw={640}>
       {locked && (
         <Alert color="yellow" variant="light" icon={<IconLock size={18} />}>
-          This event is marked final, so only its number, name and day can be changed. Unlock it on the
+          This event is marked final, so only its number, name, day and sub-events can be changed. Unlock it on the
           Scoring tab to change anything else.
         </Alert>
       )}
@@ -70,6 +75,7 @@ export function EventSetupTab({ event }: { event: CompEvent }) {
             hasLong: event.hasLong,
             factors: event.factors,
             day: event.day,
+            splits: event.splits,
           }}
           submitLabel="Save"
           onSubmit={save}
