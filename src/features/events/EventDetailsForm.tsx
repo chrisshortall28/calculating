@@ -519,7 +519,7 @@ export function EventDetailsForm({
           <Input.Wrapper
             label="Sub-events"
             data-sub-events
-            description="Skate some parts at another place in the running order, such as the free dance on another day or later in the day. The event is still scored as one."
+            description={`Skate some parts at another place in the running order, such as the ${v.discipline === 'figures' ? 'free programme' : 'free dance'} on another day or later in the day. The event is still scored as one.`}
             inputWrapperOrder={['label', 'description', 'input']}
           >
             <Switch
