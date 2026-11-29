@@ -102,10 +102,10 @@ export function EventsTab() {
       <div className={classes.row} style={{ ['--stripe-color' as string]: stripe }}>
         {handle}
         <Stack gap={4} className={classes.info}>
+          <Text component={Link} to={`/c/${compId}/e/${ev.id}`} className={classes.name}>
+            {subEventTitle(ev, sub)}
+          </Text>
           <Group gap="xs">
-            <Text component={Link} to={`/c/${compId}/e/${ev.id}`} className={classes.name} truncate>
-              {subEventTitle(ev, sub)}
-            </Text>
             {sub.count > 1 && (
               <Tooltip label="The event is split: this part is skated at its own place in the running order">
                 <Badge variant="filled" size="sm" color="gray" leftSection={<IconArrowsSplit2 size={12} />}>
@@ -118,7 +118,7 @@ export function EventsTab() {
             </Badge>
             <StatusBadge status={ev.status} />
           </Group>
-          <Group gap={4}>
+          <Group gap={4} mt={3}>
             {segments.length ? (
               segments.map((s) => (
                 <Badge
