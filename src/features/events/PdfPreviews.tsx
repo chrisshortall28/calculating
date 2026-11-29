@@ -40,13 +40,7 @@ export function splitEvenly<T>(items: T[], size: number): T[][] {
 }
 
 /** One page per part, listing the skaters from the part's first skater, numbered 1, 2, 3… as skated. */
-export function SkatingOrderPreview({
-  parts,
-  entries,
-}: {
-  parts: { name: string }[];
-  entries: number;
-}) {
+export function SkatingOrderPreview({ parts, entries }: { parts: { name: string }[]; entries: number }) {
   const shown = parts.slice(0, MAX_PAGES);
   return (
     <div className={classes.stage} data-testid="skating-order-preview">
@@ -162,61 +156,67 @@ export function JudgeSheetsPreview({
   );
 }
 
-/** The results page in one of its three styles, landscape or portrait as `resultsDocument` prints it. */
+/**
+ * The results in one of its three styles, landscape or portrait as `resultsDocument` prints it. With marks,
+ * each event has three pages: the results in front, the table of victories and the judges' marks behind.
+ */
 export function ResultsPreview({
   style,
   entries,
-  judges,
   singleEvent = false,
 }: {
   style: 'standard' | 'withMarks' | 'guest';
   entries: number;
-  judges: number;
   /** One event's results are landscape in every style (stapled to its landscape judge sheets). */
   singleEvent?: boolean;
 }) {
-  const marks = style === 'withMarks' ? Math.min(Math.max(judges, 1), 4) : 0;
-  const cols =
-    style === 'guest' ? '12px 1fr' : `12px 1fr ${'12px '.repeat(marks)}18px 12px`.replace(/\s+/g, ' ');
+  const cols = style === 'guest' ? '12px 1fr' : '12px 1fr 18px 12px';
+  const results = (
+    <Paper landscape={singleEvent || style === 'withMarks'}>
+      <Heading
+        title="Final results"
+        side={style === 'guest' ? 'placings only' : style === 'withMarks' ? 'page 1' : undefined}
+      />
+      <div className={classes.row} style={{ gridTemplateColumns: cols, borderBottom: 'none' }}>
+        <span className={classes.head}>Pl</span>
+        <span className={classes.head}>Skater</span>
+        {style !== 'guest' && (
+          <>
+            <span className={classes.head}>Pts</span>
+            <span className={classes.head}>Rule</span>
+          </>
+        )}
+      </div>
+      {rows(entries).map((i) => (
+        <div key={i} className={classes.row} style={{ gridTemplateColumns: cols }}>
+          <span className={classes.num}>{i + 1}</span>
+          <span className={`${classes.bar} ${i % 2 ? classes.short : ''}`} />
+          {style !== 'guest' && (
+            <>
+              <span className={classes.bar} style={{ width: 14 }} />
+              <span className={classes.num}>{i === 1 ? '6A' : ''}</span>
+            </>
+          )}
+        </div>
+      ))}
+    </Paper>
+  );
   return (
     <div className={classes.stage} data-testid="results-preview">
       <div className={classes.pages}>
-        <Paper landscape={singleEvent || style === 'withMarks'}>
-          <Heading
-            title="Final results"
-            side={style === 'guest' ? 'placings only' : style === 'withMarks' ? 'with marks' : undefined}
-          />
-          <div className={classes.row} style={{ gridTemplateColumns: cols, borderBottom: 'none' }}>
-            <span className={classes.head}>Pl</span>
-            <span className={classes.head}>Skater</span>
-            {style !== 'guest' && (
-              <>
-                {Array.from({ length: marks }, (_, j) => (
-                  <span key={j} className={classes.head}>
-                    J{j + 1}
-                  </span>
-                ))}
-                <span className={classes.head}>Pts</span>
-                <span className={classes.head}>Rule</span>
-              </>
-            )}
+        {style === 'withMarks' ? (
+          <div className={classes.pile}>
+            <Paper landscape>
+              <Heading title="Judges’ marks" side="page 3" />
+            </Paper>
+            <Paper landscape>
+              <Heading title="Table of victories" side="page 2" />
+            </Paper>
+            {results}
           </div>
-          {rows(entries).map((i) => (
-            <div key={i} className={classes.row} style={{ gridTemplateColumns: cols }}>
-              <span className={classes.num}>{i + 1}</span>
-              <span className={`${classes.bar} ${i % 2 ? classes.short : ''}`} />
-              {style !== 'guest' && (
-                <>
-                  {Array.from({ length: marks }, (_, j) => (
-                    <span key={j} className={classes.bar} style={{ width: 8 }} />
-                  ))}
-                  <span className={classes.bar} style={{ width: 14 }} />
-                  <span className={classes.num}>{i === 1 ? '6A' : ''}</span>
-                </>
-              )}
-            </div>
-          ))}
-        </Paper>
+        ) : (
+          results
+        )}
       </div>
     </div>
   );

@@ -3,7 +3,14 @@ import type { TDocumentDefinitions } from 'pdfmake/interfaces';
 import { defaultFactors, eventSegments, eventTieBreakMarks } from '../domain/segments';
 import type { CompEvent, SegmentKey } from '../domain/types';
 import { calculateEvent } from '../scoring';
-import { judgeSheets, judgeSheetsDocument, officialsLine, resultsDocument, resultsPages } from './documents';
+import {
+  fittedResultsDocument,
+  judgeSheets,
+  judgeSheetsDocument,
+  officialsLine,
+  resultsDocument,
+  resultsPages,
+} from './documents';
 import type { EventData } from './loadEvent';
 import { sampleEvent } from './testEvent';
 
@@ -79,7 +86,8 @@ describe('resultsPages', () => {
     expect(texts(shared.content)).not.toContain('Comp');
     expect(shared.header).toMatchObject({ text: 'Comp' });
     const perEvent = resultsDocument(events, 'withMarks');
-    expect(texts(perEvent.content).filter((t) => t === 'Comp')).toHaveLength(2);
+    // With marks: three pages per event, each with the competition and the event's title bar.
+    expect(texts(perEvent.content).filter((t) => t === 'Comp')).toHaveLength(6);
     expect(perEvent.header).toBeUndefined();
   });
 
@@ -294,18 +302,54 @@ describe('judgeSheets', () => {
     expect(footer(resultsDocument([sampleEvent()], 'standard'))).toBe('Created with Podium · page 1 of 2');
   });
 
-  it('keeps the table of victories whole, on a new page only for a single event with marks', () => {
-    const victories = (single: boolean) => {
-      let found: Record<string, unknown> | undefined;
-      JSON.stringify(resultsDocument([sampleEvent()], 'withMarks', single).content, (_k, v) => {
-        if (v?.stack?.[0]?.text === 'Table of Victories') found = v;
-        return v;
-      });
-      return found!;
+  it('gives each event with marks three pages: results, table of victories, judges’ marks', () => {
+    const pages = resultsPages([sampleEvent(), sampleEvent()], 'withMarks');
+    expect(pages).toHaveLength(6);
+    pages.slice(1).forEach((p) => expect(p).toMatchObject({ pageBreak: 'before' }));
+    const [results, victories, marks] = pages.map(texts);
+    for (const t of [results!, victories!, marks!]) expect(t).toContain('Event'); // the title bar
+    expect(results).toContain('Majority victories');
+    expect(results).not.toContain('Table of Victories');
+    expect(victories).toContain('Table of Victories');
+    expect(victories).not.toContain('Judges’ Marks');
+    expect(marks).toContain('Judges’ Marks');
+    expect(marks).not.toContain('Table of Victories');
+  });
+
+  it('sets each with-marks event as roomily as still fits it on three pages', async () => {
+    const base = sampleEvent();
+    const big = { ...base, event: { ...base.event, name: 'Big' } };
+    const small = sampleEvent();
+    // The placings' type size: 12pt as roomy as can be, 9pt at the tightest.
+    const placeSizes = (content: unknown) =>
+      new Set(JSON.stringify(content).match(/"fontSize":\d+(?=,"color")/g));
+    // Pretend the big event only fits on three pages at the tightest.
+    const measure = async (doc: TDocumentDefinitions) => ({
+      pages: texts(doc.content).includes('Big') && !placeSizes(doc.content).has('"fontSize":9') ? 4 : 3,
+    });
+    const doc = await fittedResultsDocument([big, small], 'withMarks', true, measure);
+    const pages = doc.content as unknown[];
+    expect(placeSizes(pages.slice(0, 3))).toEqual(new Set(['"fontSize":9']));
+    expect(placeSizes(pages.slice(3))).toEqual(new Set(['"fontSize":12']));
+    // Other styles are not measured.
+    const never = async () => {
+      throw new Error('measured');
     };
-    expect(victories(true)).toMatchObject({ unbreakable: true, pageBreak: 'before' });
-    expect(victories(false)).toMatchObject({ unbreakable: true });
-    expect(victories(false).pageBreak).toBeUndefined();
+    await expect(fittedResultsDocument([small], 'standard', true, never)).resolves.toBeDefined();
+  });
+
+  it('puts every judge’s marks in one table, a column group per part', () => {
+    const d = sampleEvent();
+    const marks = resultsPages([d], 'withMarks')[2]!;
+    let tables = 0;
+    JSON.stringify(marks, (_k, v) => {
+      if (v?.table) tables++;
+      return v;
+    });
+    expect(tables).toBe(2); // the title bar and the marks
+    const t = texts(marks);
+    for (const s of d.segments) expect(t).toContain(s.name);
+    expect(t).toEqual(expect.arrayContaining(d.judges.map((_, i) => `J${i + 1}`)));
   });
 
   it('prints results portrait unless with marks or for a single event (stapled to its judge sheets)', () => {
@@ -411,9 +455,9 @@ describe('officialsLine with an assistant referee', () => {
     expect(officialsLine({ judges: d.judges, referee: d.referee, assistantReferee })).toBe(
       'Judges: J1 Helen, J2 Ian, J3 Jo · Referee: Kate · Assistant referee: Ann',
     );
-    expect(texts(resultsPages([{ ...d, assistantReferee }], 'standard', true))).toEqual(
+    expect(texts(resultsPages([{ ...d, assistantReferee }], 'standard'))).toEqual(
       expect.arrayContaining(['Assistant referee', 'Ann']),
     );
-    expect(texts(resultsPages([d], 'standard', true))).not.toContain('Assistant referee');
+    expect(texts(resultsPages([d], 'standard'))).not.toContain('Assistant referee');
   });
 });

@@ -84,7 +84,9 @@ values, `judgeTies`, the victories table), and `src/scoring/rules.ts` turns it i
 **Where results appear.** The Results tab (`src/features/results/`) and the `standard` and
 `withMarks` results PDF styles (`src/pdf/documents.ts`) must show how every tied place was
 resolved: the rule number in a Rule column (blank for rule 5), with fuller explanations in the app
-and in the with-marks PDF. The `guest` style shows placings only — no scores, rules or rule key. The Scoring tab shows no event result (CIPA has no per-dance places; per-judge dance rankings in the
+and in the with-marks PDF. The with-marks PDF gives each event three pages under its title bar (results and officials;
+table of victories with the tie notes in columns; every judge's marks in one table), and `fittedResultsDocument` sets each
+event as roomily as still keeps every section on its own page (`MAX_DENSITY` levels, measured with `measurePdf`). The `guest` style shows placings only — no scores, rules or rule key. The Scoring tab shows no event result (CIPA has no per-dance places; per-judge dance rankings in the
 grid are display-only).
 
 **Rotating start order.** Optional (`Competition.rotateStartOrder` default, `CompEvent.rotateStartOrder` override);

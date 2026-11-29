@@ -292,10 +292,7 @@ export function CompetitionPdfModal({
               {eventsPicker}
             </Stack>
             <Stack>
-              <SkatingOrderPreview
-                entries={SAMPLE_ENTRIES}
-                parts={segments[0] ?? []}
-              />
+              <SkatingOrderPreview entries={SAMPLE_ENTRIES} parts={segments[0] ?? []} />
               <Text size="xs" c="dimmed" ta="center">
                 {chosen.length === 0
                   ? 'Tick at least one event.'
@@ -352,7 +349,7 @@ export function CompetitionPdfModal({
                 and use its PDFs button.
               </Alert>
             </Stack>
-            <ResultsPreview style={style} entries={SAMPLE_ENTRIES} judges={3} />
+            <ResultsPreview style={style} entries={SAMPLE_ENTRIES} />
           </SimpleGrid>
         )}
 

@@ -1,7 +1,12 @@
 import { db } from '../db/db';
 import type { Id } from '../domain/types';
 import { fileNameFor } from '../io/competitionFile';
-import { judgeSheetsDocument, resultsDocument, type JudgeSheetOptions, type ResultsStyle } from './documents';
+import {
+  fittedResultsDocument,
+  judgeSheetsDocument,
+  type JudgeSheetOptions,
+  type ResultsStyle,
+} from './documents';
 import { loadCompetitionEvents, loadEventData, type EventData } from './loadEvent';
 import { measurePdf, openPdf } from './pdfmake';
 import { bookletProgramme } from './programme';
@@ -48,7 +53,7 @@ export async function printResults(
   const loaded = load(target);
   const events = loaded.then((all) => all.flatMap((e) => scopedEventData(e, scope) ?? []));
   await openPdf(
-    events.then((e) => resultsDocument(e, style, 'eventId' in target)),
+    events.then((e) => fittedResultsDocument(e, style, 'eventId' in target, measurePdf)),
     fileNameFor(
       `${name} ${resultsFileSuffix[style]}${scope === 'final' ? '' : ` - ${scopeLabel[scope].toLowerCase()}`}`,
       'pdf',

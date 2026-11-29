@@ -32,6 +32,28 @@
   margin-left: 14px;
 }
 
+/* An event's pages one behind another: the first in front, each later one up and to the right, its title showing. */
+.pile {
+  display: grid;
+  padding: 36px 36px 0 0;
+}
+
+.pile > .paper {
+  position: relative;
+  z-index: 3;
+  grid-area: 1 / 1;
+}
+
+.pile > .paper:nth-last-child(2) {
+  z-index: 2;
+  transform: translate(18px, -18px);
+}
+
+.pile > .paper:nth-last-child(3) {
+  z-index: 1;
+  transform: translate(36px, -36px);
+}
+
 .paper {
   --ink: #3a3f4b;
   --line: #d6dae1;

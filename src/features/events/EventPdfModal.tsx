@@ -214,10 +214,7 @@ export function EventPdfModal({
               )}
             </Stack>
             <Stack>
-              <SkatingOrderPreview
-                entries={entryCount}
-                parts={orderParts}
-              />
+              <SkatingOrderPreview entries={entryCount} parts={orderParts} />
               <Text size="xs" c="dimmed" ta="center">
                 {orderParts.length === 0
                   ? 'Tick at least one part.'
@@ -317,7 +314,7 @@ export function EventPdfModal({
                 </Alert>
               )}
             </Stack>
-            <ResultsPreview style={style} entries={entryCount} judges={judgeCount} singleEvent />
+            <ResultsPreview style={style} entries={entryCount} singleEvent />
           </SimpleGrid>
         )}
 

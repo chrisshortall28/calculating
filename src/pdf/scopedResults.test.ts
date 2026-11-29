@@ -125,16 +125,16 @@ describe('scopedEventData', () => {
 describe('results PDF from some of the parts', () => {
   it('says what the results are for and what they are based on, and still prints without the later parts', () => {
     const d = event(false);
-    expect(resultsPages([d], 'standard', true)).toEqual([]); // the final results need every mark
-    const pages = resultsPages([scopedEventData(d, 'compulsory')!], 'standard', true);
+    expect(resultsPages([d], 'standard')).toEqual([]); // the final results need every mark
+    const pages = resultsPages([scopedEventData(d, 'compulsory')!], 'standard');
     const t = texts(pages);
     expect(t).toContain('Event — Compulsory dances');
     expect(t).toContain('Based on Dance A, Dance B');
-    expect(texts(resultsPages([d], 'standard', true))).not.toContain('Based on Dance A, Dance B');
+    expect(texts(resultsPages([d], 'standard'))).not.toContain('Based on Dance A, Dance B');
   });
 
   it('shows only the chosen parts in the with-marks tables', () => {
-    const t = texts(resultsPages([scopedEventData(event(true), 'free')!], 'withMarks', true));
+    const t = texts(resultsPages([scopedEventData(event(true), 'free')!], 'withMarks'));
     expect(t).toContain('Free Dance');
     expect(t).not.toContain('Dance A');
   });
