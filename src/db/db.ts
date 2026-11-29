@@ -46,6 +46,8 @@ export class PodiumDB extends Dexie {
             if (ev.status === 'setup' && withEntries.has(ev.id)) ev.status = 'ready';
           });
       });
+    // Split events (`splits`, optional): existing events are skated in one go, so nothing changes.
+    this.version(4).stores({});
   }
 }
 

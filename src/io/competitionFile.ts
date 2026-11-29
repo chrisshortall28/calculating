@@ -21,6 +21,9 @@ export const NUMBERS_FORMAT_VERSION = 5;
 /** 6: competitions over several days (`days`, and events' `day`). Only written when a competition has more than one. */
 export const DAYS_FORMAT_VERSION = 6;
 
+/** 7: events split into sub-events at other places in the running order (`splits`). Only written when an event is split. */
+export const SPLITS_FORMAT_VERSION = 7;
+
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
 
 const segmentKey = z.custom<SegmentKey>(
@@ -39,6 +42,7 @@ const fileSchema = z.object({
     z.literal(ORDERS_FORMAT_VERSION),
     z.literal(NUMBERS_FORMAT_VERSION),
     z.literal(DAYS_FORMAT_VERSION),
+    z.literal(SPLITS_FORMAT_VERSION),
   ]),
   exportedAt: z.string(),
   competition: z.object({
@@ -84,6 +88,15 @@ const fileSchema = z.object({
       assistantRefereeId: z.string().optional(),
       rotateStartOrder: z.enum(['default', 'on', 'off']).optional(),
       partOrders: z.record(z.string(), z.array(z.string())).optional(),
+      splits: z
+        .array(
+          z.object({
+            from: z.string(),
+            day: z.number().int().min(1).max(MAX_DAYS).optional(),
+            order: z.number(),
+          }),
+        )
+        .optional(),
       status: z.enum(['setup', 'ready', 'scoring', 'final']),
     }),
   ),
@@ -116,6 +129,19 @@ function remapPartOrders(orders: Record<string, string[]> | undefined, id: (old:
   return Object.fromEntries(Object.entries(orders).map(([segmentId, ids]) => [segmentId, ids.map(id)]));
 }
 
+/** A segment id with a new id for a compulsory dance's (`cd:<danceId>`). */
+const remapSegmentId = (segmentId: string, id: (old: string) => string) =>
+  segmentId.startsWith('cd:') ? `cd:${id(segmentId.slice(3))}` : segmentId;
+
+/** `splits` with new dance ids in the parts they start with, and `order` moved on by `offset`. */
+function remapSplits(
+  splits: { from: string; day?: number; order: number }[] | undefined,
+  id: (old: string) => string,
+  offset = 0,
+) {
+  return splits?.map((s) => ({ ...s, from: remapSegmentId(s.from, id), order: s.order + offset }));
+}
+
 /** `judgeSwaps` with new ids: the segment ids of compulsory dances (`cd:<danceId>`), seats and substitutes are judge ids. */
 function remapSwaps(swaps: Record<string, Record<string, string>> | undefined, id: (old: string) => string) {
   if (!swaps) return undefined;
@@ -134,8 +160,9 @@ export async function exportCompetition(competitionId: Id): Promise<CompetitionF
   const eventIds = events.map((e) => e.id);
   return {
     app: 'podium',
-    formatVersion:
-      dayCount(competition) > 1 || events.some((e) => (e.day ?? 1) > 1)
+    formatVersion: events.some((e) => e.splits?.length)
+      ? SPLITS_FORMAT_VERSION
+      : dayCount(competition) > 1 || events.some((e) => (e.day ?? 1) > 1)
         ? DAYS_FORMAT_VERSION
         : events.some((e) => e.number)
           ? NUMBERS_FORMAT_VERSION
@@ -206,6 +233,7 @@ export async function importCompetition(file: CompetitionFile, mode: 'copy' | 'r
         judgeIds: e.judgeIds.map(id),
         ...(e.judgeSwaps ? { judgeSwaps: remapSwaps(e.judgeSwaps, id) } : {}),
         ...(e.partOrders ? { partOrders: remapPartOrders(e.partOrders, id) } : {}),
+        ...(e.splits ? { splits: remapSplits(e.splits, id) } : {}),
         refereeId: e.refereeId && id(e.refereeId),
         assistantRefereeId: e.assistantRefereeId && id(e.assistantRefereeId),
         // Files from before the ready status: setup events with skaters are ready.
@@ -295,16 +323,22 @@ export async function importEventsInto(file: CompetitionFile, competitionId: Id)
     await db.skaters.bulkAdd(skaters.map((s) => ({ ...s, id: fresh(s.id), competitionId })));
     await db.judges.bulkAdd(judges.map((j) => ({ ...j, id: fresh(j.id), competitionId })));
 
-    const firstOrder = await db.events.where({ competitionId }).count();
-    const events = [...file.events].sort((a, b) => a.order - b.order);
+    // After the competition's own events and sub-events, in the file's running order (renumbered below).
+    const existing = await db.events.where({ competitionId }).toArray();
+    const firstOrder =
+      Math.max(-1, ...existing.flatMap((e) => [e.order, ...(e.splits ?? []).map((s) => s.order)])) + 1;
+    const lastDay = (d: { day?: number }) => (eventDay(d, target) > 1 ? eventDay(d, target) : undefined);
     await db.events.bulkAdd(
-      events.map((e, i) => ({
+      file.events.map((e) => ({
         ...e,
         id: fresh(e.id),
         competitionId,
-        order: firstOrder + i,
+        order: firstOrder + e.order,
         // On the same day of this competition, or its last day if it has fewer.
-        day: eventDay(e, target) > 1 ? eventDay(e, target) : undefined,
+        day: lastDay(e),
+        ...(e.splits
+          ? { splits: remapSplits(e.splits, fresh, firstOrder)!.map((s) => ({ ...s, day: lastDay(s) })) }
+          : {}),
         compulsoryDanceIds: e.compulsoryDanceIds.map(fresh),
         judgeIds: e.judgeIds.map(fresh),
         ...(e.judgeSwaps ? { judgeSwaps: remapSwaps(e.judgeSwaps, fresh) } : {}),
