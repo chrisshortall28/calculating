@@ -21,6 +21,7 @@ import {
 } from '../scoring';
 import type { Competition } from '../domain/types';
 import type { EventData } from './loadEvent';
+import { inRunningOrder } from './running';
 import { colourBand, entryNameText, eventBand, palette, ruledTable, tableHeadingStyle } from './theme';
 
 const styles: TDocumentDefinitions['styles'] = {
@@ -233,6 +234,8 @@ export interface JudgeSheetOptions {
   layout?: 'combined' | 'perPart';
   /** Only these parts (segment ids), for a single event; default all. A combined sheet then has no totals. */
   segmentIds?: ReadonlySet<string>;
+  /** Only these places in the running order (`Slot` ids: events and sub-events); default all. */
+  parts?: ReadonlySet<string>;
   /** Unnamed judges' sheets when an event has no judges yet. */
   blankCount?: number;
 }
@@ -242,11 +245,13 @@ export interface JudgeSheetOptions {
  * yet), followed by a sheet for the referee (unnamed if no referee is assigned yet).
  */
 export function judgeSheets(events: EventData[], options: JudgeSheetOptions = {}): Content[] {
-  const { layout = 'combined', segmentIds, blankCount = 3 } = options;
-  const wanted = (s: { id: string }) => !segmentIds || segmentIds.has(s.id);
+  const { layout = 'combined', segmentIds, parts: places, blankCount = 3 } = options;
   const pages: Content[][] = [];
-  for (const d of events) {
-    if (d.segments.length === 0) continue;
+  // In running order: a split event's later sub-events have their sheets at their own places.
+  for (const { d, sub } of inRunningOrder(events, places)) {
+    if (sub.segments.length === 0) continue;
+    const wanted = (s: { id: string }) =>
+      sub.segments.some((g) => g.id === s.id) && (!segmentIds || segmentIds.has(s.id));
     const officials: Official[] = d.judges.length
       ? d.judges.map((_, i) => ({ role: 'Judge', label: `J${i + 1}`, name: '' }))
       : Array.from({ length: blankCount }, (_, i) => ({ role: 'Judge', label: `J${i + 1}`, name: '' }));
@@ -279,12 +284,22 @@ export function judgeSheets(events: EventData[], options: JudgeSheetOptions = {}
     const chosen = d.segments.filter(wanted);
     if (chosen.length === 0) continue;
     const parts = sheetParts(chosen);
-    // Totals add up every part, so they are left off when only some parts are printed.
+    // Totals add up every part, so they are left off when only some parts are printed, and a split event's
+    // sheets (one set per sub-event) have none.
     const partial = chosen.length < d.segments.length;
+    const sheet = (index: number) =>
+      sub.count < 2
+        ? undefined
+        : `${sub.label}${parts.length > 1 ? ` · Sheet ${index + 1} of ${parts.length}` : ''}`;
     for (const o of officials)
       parts.forEach((segments, index) =>
         pages.push(
-          judgeSheetPage(d, o, segments, { index, count: parts.length, ...(partial && { totals: false }) }),
+          judgeSheetPage(d, o, segments, {
+            index,
+            count: parts.length,
+            ...(partial && { totals: false }),
+            ...(sub.count > 1 && { label: sheet(index) }),
+          }),
         ),
       );
   }
@@ -775,7 +790,9 @@ export function resultsPages(
     eventHeader(
       d,
       d.event.name + (d.scope ? ` — ${d.scope.label}` : ''),
-      [d.scope && `Based on ${d.scope.basedOn.join(', ')}`, page].filter(Boolean).join(' · ') || undefined,
+      [d.scope && `Results for ${d.scope.basedOn.join(', ')}`, d.finalResults && 'Final Results', page]
+        .filter(Boolean)
+        .join(' · ') || undefined,
       !sharesPages(style),
     );
   const results = (d: EventData, level = 0): Content[] => [

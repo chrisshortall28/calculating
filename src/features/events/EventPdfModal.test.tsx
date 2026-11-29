@@ -175,7 +175,7 @@ describe('EventPdfModal', () => {
       expect((screen.getByText('Create results').closest('button') as HTMLButtonElement).disabled).toBe(true);
 
       fireEvent.click(radio(/Compulsory dances/));
-      expect((await screen.findAllByText(/Based on/)).length).toBeGreaterThan(0);
+      expect((await screen.findAllByText(/Results for /)).length).toBeGreaterThan(0);
       const create = screen.getByText('Create results').closest('button') as HTMLButtonElement;
       expect(create.disabled).toBe(false);
       fireEvent.click(create);

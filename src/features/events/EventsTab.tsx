@@ -12,7 +12,13 @@ import {
 } from '@mantine/core';
 import { useDisclosure, useLocalStorage } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { IconListNumbers, IconPlayerPlayFilled, IconPlus, IconUsers } from '@tabler/icons-react';
+import {
+  IconArrowsSplit2,
+  IconListNumbers,
+  IconPlayerPlayFilled,
+  IconPlus,
+  IconUsers,
+} from '@tabler/icons-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -22,12 +28,18 @@ import { SectionHeader } from '../../app/SectionHeader';
 import { SortableList } from '../../app/SortableList';
 import { entryTypeColor, statusColor } from '../../app/theme';
 import { db } from '../../db/db';
-import { arrangeEvents, createEvent, entryTypeLabel, reorderEvents } from '../../db/repo';
+import { arrangeEvents, createEvent, entryTypeLabel } from '../../db/repo';
+import {
+  misplacedSubEvent,
+  runningOrder,
+  subEvents,
+  subEventTitle,
+  type SubEvent,
+} from '../../domain/splits';
 import { dayCount, dayLabel, dayList, placementsFromList, type DayListItem } from '../../domain/days';
 import { byId } from '../../domain/entryName';
 import { eventSegments } from '../../domain/segments';
 import { eventTitle } from '../../domain/eventTitle';
-import type { CompEvent } from '../../domain/types';
 import { EventDetailsForm } from './EventDetailsForm';
 import classes from './EventsTab.module.css';
 import { StatusBadge } from './StatusBadge';
@@ -51,6 +63,7 @@ export function EventsTab() {
     open();
   };
 
+  /** Entries per event, and marks per event and mark key (a sub-event counts only its own parts' marks). */
   const counts = useLiveQuery(async () => {
     const eventIds = await db.events.where({ competitionId: compId }).primaryKeys();
     const entries = new Map<string, number>();
@@ -62,15 +75,27 @@ export function EventsTab() {
     await db.marks
       .where('eventId')
       .anyOf(eventIds)
-      .each((m) => marks.set(m.eventId, (marks.get(m.eventId) ?? 0) + 1));
+      .each((m) => {
+        const key = `${m.eventId}\u0000${m.segmentKey}`;
+        marks.set(key, (marks.get(key) ?? 0) + 1);
+      });
     return { entries, marks };
   }, [compId]);
 
-  const eventRow = (ev: CompEvent, handle: ReactNode) => {
-    const segments = eventSegments(ev, dances);
+  // The running order: each event, and each later sub-event of a split event, at its own place.
+  const eventById = new Map((events ?? []).map((e) => [e.id, e]));
+  const subs = new Map(
+    (events ?? []).flatMap((ev) => subEvents(ev, eventSegments(ev, dances)).map((s) => [s.id, s] as const)),
+  );
+  const slots = runningOrder(events ?? []);
+
+  const eventRow = (sub: SubEvent, handle: ReactNode) => {
+    const ev = eventById.get(sub.eventId)!;
+    const segments = sub.segments;
     const entryCount = counts?.entries.get(ev.id) ?? 0;
-    const markCount = counts?.marks.get(ev.id) ?? 0;
-    const expected = entryCount * ev.judgeIds.length * segments.reduce((s, g) => s + g.markKeys.length, 0);
+    const keys = segments.flatMap((g) => g.markKeys);
+    const markCount = keys.reduce((n, k) => n + (counts?.marks.get(`${ev.id}\u0000${k}`) ?? 0), 0);
+    const expected = entryCount * ev.judgeIds.length * keys.length;
     const pct = expected ? Math.round((100 * markCount) / expected) : 0;
     const stripe = `var(--mantine-color-${statusColor[ev.status]}-6)`;
     return (
@@ -79,8 +104,15 @@ export function EventsTab() {
         <Stack gap={4} className={classes.info}>
           <Group gap="xs">
             <Text component={Link} to={`/c/${compId}/e/${ev.id}`} className={classes.name} truncate>
-              {eventTitle(ev)}
+              {subEventTitle(ev, sub)}
             </Text>
+            {sub.count > 1 && (
+              <Tooltip label="The event is split: this part is skated at its own place in the running order">
+                <Badge variant="filled" size="sm" color="gray" leftSection={<IconArrowsSplit2 size={12} />}>
+                  Part {sub.index + 1} of {sub.count}
+                </Badge>
+              </Tooltip>
+            )}
             <Badge variant="light" size="sm" color={entryTypeColor[ev.entryType]}>
               {entryTypeLabel[ev.entryType]}
             </Badge>
@@ -144,10 +176,28 @@ export function EventsTab() {
     );
   };
 
-  const byEventId = new Map((events ?? []).map((e) => [e.id, e]));
   // Several days: one list with each day's header followed by its events, so events can be dragged across days.
-  const list = competition && days > 1 ? dayList(events ?? [], competition) : [];
-  const perDay = (day: number) => (events ?? []).filter((e) => Math.min(e.day ?? 1, days) === day).length;
+  const list = competition && days > 1 ? dayList(slots, competition) : [];
+  const perDay = (day: number) => slots.filter((e) => Math.min(e.day ?? 1, days) === day).length;
+  /** Saves the list as arranged, unless it puts a sub-event before the one it follows. */
+  const arrange = (placements: { id: string; day: number; order: number }[]) => {
+    const misplaced = misplacedSubEvent(
+      placements.map((p) => p.id),
+      slots,
+    );
+    if (misplaced) {
+      const ev = eventById.get(misplaced.eventId)!;
+      const parts = [...subs.values()].filter((s) => s.eventId === ev.id);
+      const label = (index: number) => parts.find((s) => s.index === index)!.label;
+      notifications.show({
+        color: 'orange',
+        title: 'Not moved',
+        message: `${eventTitle(ev)}: the ${label(misplaced.index)} has to come after the ${label(misplaced.index - 1)}.`,
+      });
+      return;
+    }
+    return arrangeEvents(placements);
+  };
 
   return (
     <Stack gap="md">
@@ -181,7 +231,7 @@ export function EventsTab() {
             isFixed={(item) => item.kind === 'day'}
             onReorder={(ids) => {
               const byItemId = new Map(list.map((i) => [i.id, i]));
-              return arrangeEvents(placementsFromList(ids.map((id) => byItemId.get(id)!)));
+              return arrange(placementsFromList(ids.map((id) => byItemId.get(id)!)));
             }}
             renderItem={(item: DayListItem, _index, handle) =>
               item.kind === 'day' ? (
@@ -203,15 +253,15 @@ export function EventsTab() {
                   </Tooltip>
                 </Group>
               ) : (
-                eventRow(byEventId.get(item.id)!, handle)
+                eventRow(subs.get(item.id)!, handle)
               )
             }
           />
         ) : (
           <SortableList
-            items={events ?? []}
-            onReorder={reorderEvents}
-            renderItem={(ev, _index, handle) => eventRow(ev, handle)}
+            items={slots}
+            onReorder={(ids) => arrange(ids.map((id, order) => ({ id, day: 1, order })))}
+            renderItem={(slot, _index, handle) => eventRow(subs.get(slot.id)!, handle)}
           />
         )}
       </div>

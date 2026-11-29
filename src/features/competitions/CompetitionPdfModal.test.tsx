@@ -225,4 +225,67 @@ describe('CompetitionPdfModal', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'All days' }));
     expect(screen.getByText('Which events (2/2)')).toBeTruthy();
   });
+
+  it('lists a split event’s results under it, and ticks each day’s results', async () => {
+    const { competition, ids } = await seed();
+    await repo.updateCompetition(competition.id, { days: 2 });
+    await repo.updateEvent(ids[0]!, { splits: [{ from: 'fd', day: 2 }] });
+    await repo.updateEvent(ids[1]!, { day: 2 });
+    renderModal(competition);
+    fireEvent.click(await screen.findByText('Results'));
+    // By default every event's final results, and no sub-event's.
+    expect(await screen.findByText('Which results (2/4)')).toBeTruthy();
+    const box = (label: string | RegExp) => screen.getByLabelText(label) as HTMLInputElement;
+    expect(box('Final results').checked).toBe(true);
+    expect(box(/^Free Dance/).checked).toBe(false);
+    const created = async () => {
+      fireEvent.click(screen.getByText('Create results'));
+      await waitFor(() => expect(actions.printResults).toHaveBeenCalled());
+      const [target, name] = actions.printResults.mock.lastCall as unknown as [
+        { results: Set<string> },
+        string,
+      ];
+      actions.printResults.mockClear();
+      return { results: [...target.results].sort(), name };
+    };
+
+    // Day 1: the sub-events skated that day of events that finish later.
+    fireEvent.click(screen.getByRole('radio', { name: 'Day 1' }));
+    expect(await created()).toEqual({ results: [`part:${ids[0]}`], name: 'Spring Open (Day 1)' });
+    // Day 2: the final results of the events that finish that day.
+    fireEvent.click(screen.getByRole('radio', { name: 'Day 2' }));
+    expect(await created()).toEqual({
+      results: [`final:${ids[0]}`, `final:${ids[1]}`].sort(),
+      name: 'Spring Open (Day 2)',
+    });
+    // The free dance's own results can still be ticked.
+    fireEvent.click(box(/^Free Dance/));
+    expect((await created()).results).toEqual(
+      [`final:${ids[0]}`, `final:${ids[1]}`, `part:${ids[0]}/fd`].sort(),
+    );
+    // The event's own box ticks all of its results.
+    fireEvent.click(box('Novice'));
+    expect((await created()).results).toEqual(
+      [`final:${ids[0]}`, `final:${ids[1]}`, `part:${ids[0]}`, `part:${ids[0]}/fd`].sort(),
+    );
+  });
+
+  it('lists a later sub-event at its own place for the skating order', async () => {
+    const { competition, ids } = await seed();
+    await repo.updateEvent(ids[0]!, { splits: [{ from: 'fd' }] });
+    renderModal(competition);
+    fireEvent.click(await screen.findByText('Skating order'));
+    expect(await screen.findByText('Which events (3/3)')).toBeTruthy();
+    const labels = [...document.querySelectorAll('label')].map((l) => l.textContent);
+    expect(labels.filter((l) => /Novice|Junior/.test(l ?? ''))).toEqual([
+      expect.stringMatching(/^Novice – /),
+      'Junior',
+      'Novice – Free Dance',
+    ]);
+    fireEvent.click(screen.getByLabelText('Junior'));
+    fireEvent.click(screen.getByText('Create skating order'));
+    await waitFor(() => expect(actions.printSkatingOrder).toHaveBeenCalledTimes(1));
+    const [target] = actions.printSkatingOrder.mock.calls[0] as unknown as [{ parts: Set<string> }];
+    expect([...target.parts]).toEqual([ids[0], `${ids[0]}/fd`]);
+  });
 });

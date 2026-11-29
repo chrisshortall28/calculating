@@ -1,0 +1,13 @@
+/* One sub-event of a split event: its Split here box, its day and its parts, shaded as a group. */
+.subEvent {
+  padding: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-sm);
+  border-left: 3px solid var(--mantine-color-podium-5, var(--mantine-color-blue-5));
+  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}
+
+/* A place inside a sub-event where it could be split. */
+.splitLine {
+  padding: 2px 0;
+  color: var(--mantine-color-dimmed);
+}

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { danceEventDefaults } from '../domain/segments';
+import { runningOrder } from '../domain/splits';
 import { db } from './db';
 import * as repo from './repo';
 
@@ -58,6 +59,36 @@ describe('events over several days', () => {
       { id: a, day: 2, order: 2 },
     ]);
     expect(await listed(compId)).toEqual(['B@1', 'C@2', 'A@2']);
+  });
+
+  it('places a split event’s later sub-event at the end of its day, and keeps it there', async () => {
+    const { compId, a, b } = await twoDays();
+    await repo.updateEvent(a, { splits: [{ from: 'fd', day: 2 }] });
+    // A dance event with only a free dance has no part to split at: the split is dropped.
+    expect((await db.events.get(a))!.splits).toBeUndefined();
+    await repo.updateEvent(a, { compulsoryDanceIds: ['x'], splits: [{ from: 'fd', day: 2 }] });
+    const order = async () =>
+      runningOrder(await db.events.where({ competitionId: compId }).toArray()).map(
+        (s) => `${s.id === a ? 'A' : s.id === b ? 'B' : s.id === `${a}/fd` ? 'A/fd' : 'C'}@${s.day ?? 1}`,
+      );
+    expect(await order()).toEqual(['A@1', 'C@1', 'B@2', 'A/fd@2']);
+    // Saving the event again with the same split keeps its place.
+    await repo.arrangeEvents([
+      { id: a, day: 1, order: 0 },
+      {
+        id: (await db.events.where({ competitionId: compId }).toArray()).find((e) => e.name === 'C')!.id,
+        day: 1,
+        order: 1,
+      },
+      { id: `${a}/fd`, day: 2, order: 2 },
+      { id: b, day: 2, order: 3 },
+    ]);
+    expect(await order()).toEqual(['A@1', 'C@1', 'A/fd@2', 'B@2']);
+    await repo.updateEvent(a, { name: 'A', splits: [{ from: 'fd', day: 2 }] });
+    expect(await order()).toEqual(['A@1', 'C@1', 'A/fd@2', 'B@2']);
+    // Removing the dance it follows leaves nothing to split from.
+    await repo.updateEvent(a, { compulsoryDanceIds: [] });
+    expect(await order()).toEqual(['A@1', 'C@1', 'B@2']);
   });
 
   it('moves events on removed days to the new last day', async () => {

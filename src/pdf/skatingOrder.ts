@@ -4,6 +4,7 @@ import { inSegmentOrder } from '../domain/startOrder';
 import { clubTable, document, eventHeader, ROWS_PER_COLUMN } from './documents';
 import { entryNameText, palette } from './theme';
 import type { EventData } from './loadEvent';
+import { inRunningOrder } from './running';
 
 /**
  * The skaters of one dance, figure or programme in the order they skate it, starting from its first skater, numbered
@@ -38,13 +39,21 @@ function orderTable(d: EventData, order: ReturnType<typeof skatingOrderOf>): Con
   };
 }
 
-/** One page per dance, figure or programme (`segmentIds` picks which; default all), in event order. */
-export function skatingOrderPages(events: EventData[], segmentIds?: ReadonlySet<string>): Content[][] {
+/**
+ * One page per dance, figure or programme (`segmentIds` picks which; default all), in running order: a split
+ * event's later sub-events come at their own places. `parts` keeps only those places (`Slot` ids).
+ */
+export function skatingOrderPages(
+  events: EventData[],
+  segmentIds?: ReadonlySet<string>,
+  parts?: ReadonlySet<string>,
+): Content[][] {
   const pages: Content[][] = [];
-  for (const d of events) {
+  for (const { d, sub } of inRunningOrder(events, parts)) {
     const compulsory = d.segments.filter((s) => s.kind === 'compulsory').length;
     const noun = d.event.discipline === 'figures' ? 'Figure' : 'Dance';
     d.segments.forEach((seg, i) => {
+      if (!sub.segments.includes(seg)) return;
       if (segmentIds && !segmentIds.has(seg.id)) return;
       const order = skatingOrderOf(d, seg.id);
       const number = seg.kind === 'compulsory' ? ` (${noun} ${i + 1} of ${compulsory})` : '';
@@ -70,8 +79,9 @@ export function skatingOrderPages(events: EventData[], segmentIds?: ReadonlySet<
 export function skatingOrderDocument(
   events: EventData[],
   segmentIds?: ReadonlySet<string>,
+  parts?: ReadonlySet<string>,
 ): TDocumentDefinitions {
-  const pages = skatingOrderPages(events, segmentIds).map((content, i) => ({
+  const pages = skatingOrderPages(events, segmentIds, parts).map((content, i) => ({
     stack: content,
     ...(i > 0 ? { pageBreak: 'before' as const } : {}),
   }));

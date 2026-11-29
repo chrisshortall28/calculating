@@ -1,4 +1,6 @@
 import { eventTitle } from '../../domain/eventTitle';
+import { subEvents, subEventTitle } from '../../domain/splits';
+import { subEventResultsId } from '../../pdf/scopedResults';
 import {
   Alert,
   Anchor,
@@ -118,7 +120,8 @@ export function EventPdfModal({
   const [sheetsOff, setSheetsOff] = useState<ReadonlySet<string>>(new Set());
   const [layout, setLayout] = useState<Layout>('combined');
   const [style, setStyle] = useState<ResultsStyle>('standard');
-  const [scope, setScope] = useState<ResultsScope>('final');
+  /** A `ResultsScope`, or for a split event `part:<sub-event id>` (see `subEventResultsId`). */
+  const [scope, setScope] = useState<string>('final');
   const [busy, setBusy] = useState(false);
 
   const noun = segmentNoun(event);
@@ -128,26 +131,51 @@ export function EventPdfModal({
     ? firstSkaters(segments, entryCount, effectiveRotate(event, competition))
     : new Map<string, number>();
 
-  // Results from one kind of part alone are available as soon as some of those parts are fully marked.
-  const scopes = scopesOf(segments).map((s) => {
-    if (s === 'final')
-      return {
-        scope: s,
-        ready: result.complete,
-        marked: segments.map((x) => x.name),
-        waiting: [] as string[],
-      };
-    const ofKind = segments.flatMap((x, i) =>
-      scopeOfSegment(x.id) === s ? [{ name: x.name, done: segmentResults[i]?.complete }] : [],
-    );
+  // A split event's sheets and results go by its sub-events.
+  const subs = subEvents(event, segments);
+  const split = subs.length > 1;
+
+  // Results from some parts alone (one kind of part, or for a split event one sub-event) are available as soon
+  // as some of those parts are fully marked.
+  const fromParts = (scope: string, label: string, parts: Segment[]) => {
+    const done = parts.map((x) => ({ name: x.name, done: segmentResults[segments.indexOf(x)]?.complete }));
     return {
-      scope: s,
-      ready: ofKind.some((p) => p.done),
-      marked: ofKind.filter((p) => p.done).map((p) => p.name),
-      waiting: ofKind.filter((p) => !p.done).map((p) => p.name),
+      scope,
+      label,
+      ready: done.some((p) => p.done),
+      marked: done.filter((p) => p.done).map((p) => p.name),
+      waiting: done.filter((p) => !p.done).map((p) => p.name),
     };
-  });
+  };
+  const final = {
+    scope: 'final',
+    label: scopeLabel.final,
+    ready: result.complete,
+    marked: segments.map((x) => x.name),
+    waiting: [] as string[],
+  };
+  const scopes = split
+    ? [final, ...subs.map((s) => fromParts(subEventResultsId(s.id), s.label, s.segments))]
+    : scopesOf(segments).map((s) =>
+        s === 'final'
+          ? final
+          : fromParts(
+              s,
+              scopeLabel[s],
+              segments.filter((x) => scopeOfSegment(x.id) === s),
+            ),
+      );
   const chosen = scopes.find((s) => s.scope === scope) ?? scopes[0]!;
+  const createResults = () => {
+    const sub = subs.find((s) => subEventResultsId(s.id) === chosen.scope);
+    return sub
+      ? printResults(
+          { eventId: event.id, results: new Set([chosen.scope]) },
+          subEventTitle(event, sub),
+          style,
+        )
+      : printResults({ eventId: event.id }, eventTitle(event), style, chosen.scope as ResultsScope);
+  };
 
   const orderParts = segments.filter((s) => !orderOff.has(s.id));
   const sheetParts = segments.filter((s) => !sheetsOff.has(s.id));
@@ -166,7 +194,15 @@ export function EventPdfModal({
 
   const sheetsPerOfficial =
     layout === 'combined'
-      ? splitEvenly(sheetParts, 4).length
+      ? subs.reduce(
+          (n, s) =>
+            n +
+            splitEvenly(
+              sheetParts.filter((p) => s.segments.includes(p)),
+              4,
+            ).length,
+          0,
+        )
       : sheetParts.length * (Math.ceil(entryCount / 24) || 1);
   const officials = (judgeCount || 3) + 1;
 
@@ -244,18 +280,26 @@ export function EventPdfModal({
               {segments.length > 0 && (
                 <PartsPicker segments={segments} off={sheetsOff} onChange={setSheetsOff} noun={noun} />
               )}
-              {layout === 'combined' && sheetParts.length > 0 && sheetParts.length < segments.length && (
+              {layout === 'combined' && split && (
                 <Text size="xs" c="dimmed">
-                  Total points and Place are left off when only some parts are printed.
+                  The event is split, so each section has its own sheets, with no Total points or Place.
                 </Text>
               )}
+              {layout === 'combined' &&
+                !split &&
+                sheetParts.length > 0 &&
+                sheetParts.length < segments.length && (
+                  <Text size="xs" c="dimmed">
+                    Total points and Place are left off when only some parts are printed.
+                  </Text>
+                )}
             </Stack>
             <Stack>
               <JudgeSheetsPreview
                 parts={sheetParts.map((s) => s.name)}
                 layout={layout}
                 entries={entryCount}
-                totals={sheetParts.length === segments.length}
+                totals={!split && sheetParts.length === segments.length}
               />
               <Text size="xs" c="dimmed" ta="center">
                 {sheetParts.length === 0
@@ -283,13 +327,13 @@ export function EventPdfModal({
                       <Radio
                         key={s.scope}
                         value={s.scope}
-                        label={scopeLabel[s.scope]}
+                        label={s.label}
                         disabled={s.scope !== 'final' && !s.ready}
                         description={
                           s.scope === 'final'
                             ? 'Every part, once all the marks are in.'
                             : s.ready
-                              ? `Based on ${s.marked.join(', ')}${s.waiting.length ? `; ${s.waiting.join(', ')} not fully marked yet` : ''}.`
+                              ? `Results for ${s.marked.join(', ')}${s.waiting.length ? `; ${s.waiting.join(', ')} not fully marked yet` : ''}.`
                               : 'Not fully marked yet.'
                         }
                       />
@@ -364,9 +408,7 @@ export function EventPdfModal({
               leftSection={<IconFileTypePdf size={16} />}
               loading={busy}
               disabled={!chosen.ready}
-              onClick={() =>
-                run(() => printResults({ eventId: event.id }, eventTitle(event), style, chosen.scope))
-              }
+              onClick={() => run(createResults)}
             >
               Create results
             </Button>

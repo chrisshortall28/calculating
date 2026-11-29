@@ -2,6 +2,7 @@ import {
   ActionIcon,
   Box,
   Button,
+  Checkbox,
   Group,
   Input,
   MultiSelect,
@@ -21,7 +22,9 @@ import { DayChoice } from '../../app/DayChoice';
 import { dayCount } from '../../domain/days';
 import { FIGURES, figureLabel } from '../../domain/figures';
 import { MAX_EVENT_NUMBER_LENGTH, sameEventTitle } from '../../domain/eventTitle';
-import { cfKey, danceEventDefaults, defaultFactors, NO_FACTORS } from '../../domain/segments';
+import { cfKey, danceEventDefaults, defaultFactors, eventSegments, NO_FACTORS } from '../../domain/segments';
+import type { SplitChoice } from '../../db/repo';
+import classes from './EventDetailsForm.module.css';
 import {
   MAX_COMPULSORY_DANCES,
   MAX_FIGURES,
@@ -44,12 +47,20 @@ export type EventDetails = Pick<
   | 'hasLong'
   | 'factors'
   | 'rotateStartOrder'
-> & { day?: number };
+  | 'laterOrderAfterResults'
+> & { day?: number; splits?: SplitChoice[] };
 
 /** Factors as the Calculator types them (1.5), rather than as stored (150 hundredths). */
 type Factor = number | string; // NumberInput gives a string while a number is part-typed ("1.")
-type FormValues = Omit<EventDetails, 'discipline' | 'factors' | 'number' | 'day'> & {
+type FormValues = Omit<
+  EventDetails,
+  'discipline' | 'factors' | 'number' | 'day' | 'splits' | 'laterOrderAfterResults'
+> & {
+  /** A split event's later skating orders are set from the results before them. */
+  laterOrderAfterResults: boolean;
   day: number;
+  /** Each later sub-event: the part it starts with and its day. Empty for an event skated in one go. */
+  splits: { from: string; day: number }[];
   /** Blank for an event without a number. */
   number: string;
   /** Blank until the Calculator chooses, when creating an event. */
@@ -104,6 +115,8 @@ const emptyEvent: FormValues = {
   factors: toDecimal(NO_FACTORS),
   rotateStartOrder: 'default',
   day: 1,
+  splits: [],
+  laterOrderAfterResults: true,
 };
 
 export function EventDetailsForm({
@@ -145,6 +158,8 @@ export function EventDetailsForm({
           rotateStartOrder: initial.rotateStartOrder ?? 'default',
           factors: toDecimal(initial.factors),
           day: initial.day ?? 1,
+          splits: (initial.splits ?? []).map((s) => ({ from: s.from, day: s.day ?? 1 })),
+          laterOrderAfterResults: initial.laterOrderAfterResults !== false,
         }
       : { ...emptyEvent, day: defaultDay },
     validate: {
@@ -195,13 +210,68 @@ export function EventDetailsForm({
   const pairs = v.entryType === 'pairs';
   const partTypes = (v.figures.length > 0 ? 1 : 0) + (v.hasShort ? 1 : 0) + (v.hasLong ? 1 : 0);
 
+  // The parts as they will be skated, for splitting the event into sub-events.
+  const parts = (values: FormValues) =>
+    values.discipline
+      ? eventSegments(
+          {
+            ...values,
+            discipline: values.discipline,
+            factors: NO_FACTORS,
+            figures: values.figures.filter((f) => f.figureId),
+          } as unknown as CompEvent,
+          dances ?? [],
+        )
+      : [];
+  const segments = parts(v);
+  /** The splits that still apply to the parts chosen, in part order. */
+  const splitsOf = (values: FormValues, segs = parts(values)) =>
+    segs.flatMap((s, i) => {
+      const split = i > 0 ? values.splits.find((x) => x.from === s.id) : undefined;
+      return split ? [split] : [];
+    });
+  const splits = splitsOf(v, segments);
+  const splitAt = (from: string, on: boolean, before: number) =>
+    form.setFieldValue(
+      'splits',
+      on
+        ? [...v.splits.filter((s) => s.from !== from), { from, day: before }]
+        : v.splits.filter((s) => s.from !== from),
+    );
+  const setSplitDay = (from: string, day: number) =>
+    form.setFieldValue(
+      'splits',
+      v.splits.map((s) => (s.from === from ? { ...s, day } : s)),
+    );
+  /** Splitting by default puts the free part(s) in a sub-event of their own, on the next day if there is one. */
+  const startSplitting = () => {
+    const at = segments.findIndex((s, i) => i > 0 && s.kind === 'free');
+    const from = segments[at > 0 ? at : 1]!.id;
+    form.setFieldValue('splits', [{ from, day: Math.min(v.day + 1, days) }]);
+  };
+  /** The day the sub-event before part `i` is on (at least the event's own day). */
+  const dayBefore = (i: number) =>
+    splits
+      .filter((s) => segments.findIndex((g) => g.id === s.from) < i)
+      .reduce((d, s) => Math.max(d, s.day), Math.min(v.day, days));
+
   const submit = form.onSubmit(async (values) => {
+    const day = Math.min(values.day, days);
+    // Each sub-event on its own day, or the one before it if that is later.
+    let latest = day;
+    const chosenSplits = splitsOf(values).map(({ from, day: d }) => {
+      latest = Math.max(latest, Math.min(d, days));
+      return { from, day: latest };
+    });
     const base = {
       ...values,
       discipline: values.discipline as EventDiscipline,
       name: values.name.trim(),
       number: values.number.trim() || undefined,
-      day: Math.min(values.day, days),
+      day,
+      splits: chosenSplits,
+      // Stored only when turned off, for a split event.
+      laterOrderAfterResults: chosenSplits.length > 0 && !values.laterOrderAfterResults ? false : undefined,
     };
     await onSubmit(
       values.discipline === 'figures'
@@ -455,6 +525,89 @@ export function EventDetailsForm({
             )}
           </Stack>
         </Box>
+        {segments.length > 1 && (
+          <Input.Wrapper
+            label="Sections"
+            data-sub-events
+            description={`Skate some parts at another place in the running order, such as the ${v.discipline === 'figures' ? 'free programme' : 'free dance'} on another day or later in the day. The event is still scored as one.`}
+            inputWrapperOrder={['label', 'description', 'input']}
+          >
+            <Switch
+              mt={6}
+              label="Split into sections"
+              checked={splits.length > 0}
+              onChange={(e) =>
+                e.currentTarget.checked ? startSplitting() : form.setFieldValue('splits', [])
+              }
+            />
+            {splits.length > 0 && (
+              <Stack gap="xs" mt="xs">
+                {/* A box for each sub-event: its Split here (after the first), its day, then its parts. */}
+                {segments
+                  .flatMap((s, i) => (i === 0 || splits.some((x) => x.from === s.id) ? [i] : []))
+                  .map((start, k, starts) => {
+                    const parts = segments.slice(start, starts[k + 1] ?? segments.length);
+                    const split = splits.find((x) => x.from === segments[start]!.id);
+                    return (
+                      <Stack key={start} gap={4} className={classes.subEvent}>
+                        {split && (
+                          <Checkbox
+                            size="xs"
+                            label="Split here"
+                            checked
+                            onChange={() => splitAt(split.from, false, 1)}
+                          />
+                        )}
+                        {competition && days > 1 && (
+                          <DayChoice
+                            competition={competition}
+                            label=""
+                            value={
+                              split
+                                ? Math.max(Math.min(split.day, days), dayBefore(start))
+                                : Math.min(v.day, days)
+                            }
+                            onChange={(day) =>
+                              split ? setSplitDay(split.from, day) : form.setFieldValue('day', day)
+                            }
+                          />
+                        )}
+                        {parts.map((s, j) => (
+                          <Stack key={s.id} gap={4}>
+                            {j > 0 && (
+                              <Checkbox
+                                size="xs"
+                                className={classes.splitLine}
+                                label="Split here"
+                                checked={false}
+                                onChange={() => splitAt(s.id, true, dayBefore(start + j))}
+                              />
+                            )}
+                            <Text size="sm" pl="md">
+                              {s.name}
+                            </Text>
+                          </Stack>
+                        ))}
+                      </Stack>
+                    );
+                  })}
+              </Stack>
+            )}
+            {splits.some((s) => segments.find((g) => g.id === s.from)?.kind === 'free') && (
+              <Checkbox
+                mt="sm"
+                label="Skating order set later"
+                description="The skating order of a later section will be defined once the sections before it are scored. The programme says the skating order will be published later."
+                {...form.getInputProps('laterOrderAfterResults', { type: 'checkbox' })}
+              />
+            )}
+            {splits.length > 0 && (
+              <Text size="xs" c="dimmed" mt={6}>
+                Each section has its own place in the running order on the Events tab, where you can drag it.
+              </Text>
+            )}
+          </Input.Wrapper>
+        )}
         <Group justify="flex-end">
           {keepAdding && (
             <Switch

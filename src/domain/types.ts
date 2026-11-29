@@ -77,7 +77,29 @@ export interface CompEvent {
    * skate it. A part with none follows the entries' start order. See `domain/startOrder.ts`.
    */
   partOrders?: Record<string, Id[]>;
+  /**
+   * Where the event is split into sub-events skated at other places in the running order: each later sub-event,
+   * in the order of its first part. The first sub-event is the event itself (its own `day` and `order`). Absent
+   * for an event skated in one go (see `domain/splits.ts`).
+   */
+  splits?: EventSplit[];
+  /**
+   * A split event: whether the skating order of a later sub-event that starts with a free part is set from the
+   * results of the sub-events before it (lowest placed first), so isn't known until they are scored. Unset =
+   * yes; stored only as `false`.
+   */
+  laterOrderAfterResults?: boolean;
   status: EventStatus;
+}
+
+/**
+ * A later sub-event of a split event: from part `from` (a segment id) up to the next split. Its `day` and `order`
+ * work as an event's do, and its `order` shares the numbering of the competition's events.
+ */
+export interface EventSplit {
+  from: string;
+  day?: number;
+  order: number;
 }
 
 export type FigureSide = 'L' | 'R';

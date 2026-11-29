@@ -1,5 +1,6 @@
 import type {
   CompEvent,
+  EventSplit,
   Competition,
   Entry,
   EntryType,
@@ -19,8 +20,9 @@ import {
   segmentIdOfKey,
   segmentPanel,
 } from '../domain/panels';
-import { byDay, dayCount } from '../domain/days';
+import { dayCount } from '../domain/days';
 import { cdKey, eventMarkKeys, eventSegments } from '../domain/segments';
+import { arrangeRunningOrder, slotId, validSplits } from '../domain/splits';
 import { ownOrderSegments } from '../domain/startOrder';
 import { db, newId, type MarkPK } from './db';
 
@@ -99,30 +101,63 @@ export async function updateCompetition(id: Id, data: Partial<Omit<Competition, 
       // Events on days that no longer exist move to the new last day, after its own events (as they were).
       await db.events
         .where({ competitionId: id })
-        .filter((e) => (e.day ?? 1) > days)
-        .modify((e) => void (e.day = storedDays(days)));
+        .filter((e) => (e.day ?? 1) > days || (e.splits ?? []).some((s) => (s.day ?? 1) > days))
+        .modify((e) => {
+          if ((e.day ?? 1) > days) e.day = storedDays(days);
+          if (e.splits)
+            e.splits = e.splits.map((s) => ((s.day ?? 1) > days ? { ...s, day: storedDays(days) } : s));
+        });
     }
     await db.competitions.update(id, changes);
+    if ('days' in data) await sortEventsByDay(id);
   });
 }
 
 /**
- * Renumbers the competition's events' `order` so it runs day by day, keeping their order within each day.
- * Call inside a transaction on competitions and events.
+ * Renumbers the running order (events' and their later sub-events' `order`) so it runs day by day, keeping the
+ * order within each day and each split event's sub-events in order (see `arrangeRunningOrder`). Call inside a
+ * transaction on competitions and events.
  */
 export async function sortEventsByDay(competitionId: Id) {
   const competition = await db.competitions.get(competitionId);
-  const events = await db.events.where({ competitionId }).sortBy('order');
-  const sorted = byDay(events, competition ?? {}).flatMap((d) => d.events);
-  await Promise.all(sorted.map((e, order) => (e.order === order ? 0 : db.events.update(e.id, { order }))));
+  const events = await db.events.where({ competitionId }).toArray();
+  const placed = new Map(
+    arrangeRunningOrder(events, competition ?? {}).map((s, order) => [s.id, { ...s, order }]),
+  );
+  await Promise.all(
+    events.map((e) => {
+      const first = placed.get(e.id)!;
+      const splits = e.splits?.map((s): EventSplit => {
+        const p = placed.get(slotId(e.id, s.from));
+        return p ? { from: s.from, ...(p.day && { day: p.day }), order: p.order } : s;
+      });
+      const changed = first.order !== e.order || JSON.stringify(splits) !== JSON.stringify(e.splits);
+      return changed ? db.events.update(e.id, { order: first.order, splits }) : 0;
+    }),
+  );
 }
 
-/** Puts events on days and in order, as the Events tab's list was arranged (see `placementsFromList`). */
-export async function arrangeEvents(placements: { id: Id; day: number; order: number }[]) {
-  await db.transaction('rw', db.events, async () => {
-    await Promise.all(
-      placements.map(({ id, day, order }) => db.events.update(id, { day: storedDays(day), order })),
-    );
+/**
+ * Puts events and their later sub-events (by running-order place id, see `Slot`) on days and in order, as the
+ * Events tab's list was arranged (see `placementsFromList`).
+ */
+export async function arrangeEvents(placements: { id: string; day: number; order: number }[]) {
+  await db.transaction('rw', db.events, db.competitions, async () => {
+    const at = new Map(placements.map((p) => [p.id, p]));
+    const ids = [...new Set(placements.map((p) => p.id.split('/')[0]!))];
+    const events = (await db.events.bulkGet(ids)).filter((e) => e !== undefined);
+    for (const e of events) {
+      const first = at.get(e.id);
+      const splits = e.splits?.map((s): EventSplit => {
+        const p = at.get(slotId(e.id, s.from));
+        return p ? { from: s.from, ...(storedDays(p.day) && { day: p.day }), order: p.order } : s;
+      });
+      await db.events.update(e.id, {
+        ...(first && { day: storedDays(first.day), order: first.order }),
+        ...(splits && { splits }),
+      });
+    }
+    if (events[0]) await sortEventsByDay(events[0].competitionId);
   });
 }
 
@@ -155,8 +190,11 @@ export async function deleteDance(id: Id) {
   await db.transaction('rw', db.dances, db.events, db.marks, async () => {
     const events = await db.events.where({ competitionId: dance.competitionId }).toArray();
     for (const ev of events.filter((e) => e.compulsoryDanceIds.includes(id))) {
+      const compulsoryDanceIds = ev.compulsoryDanceIds.filter((d) => d !== id);
+      const splits = ev.splits && validSplits({ ...ev, compulsoryDanceIds });
       await db.events.update(ev.id, {
-        compulsoryDanceIds: ev.compulsoryDanceIds.filter((d) => d !== id),
+        compulsoryDanceIds,
+        ...(ev.splits && { splits: splits?.length ? splits : undefined }),
       });
       await db.marks
         .where({ eventId: ev.id })
@@ -168,6 +206,27 @@ export async function deleteDance(id: Id) {
 }
 
 // ---------- Events ----------
+
+/** A later sub-event as the event form sets it: the part it starts with, and its day. */
+export type SplitChoice = Pick<EventSplit, 'from' | 'day'>;
+
+/**
+ * The splits to store for those chosen: a sub-event the event already had (starting at the same part, on the
+ * same day) keeps its place in the running order; a new one, or one moved to another day, goes at the end of
+ * its day (put there by `sortEventsByDay`).
+ */
+function placedSplits(chosen: SplitChoice[], before: EventSplit[] = []): EventSplit[] | undefined {
+  if (chosen.length === 0) return undefined;
+  return chosen.map(({ from, day }) => {
+    const was = before.find((s) => s.from === from);
+    const kept = was && (was.day ?? 1) === (day ?? 1);
+    return {
+      from,
+      ...(storedDays(day) && { day: storedDays(day) }),
+      order: kept ? was.order : Number.MAX_SAFE_INTEGER,
+    };
+  });
+}
 
 export async function createEvent(
   competitionId: Id,
@@ -183,21 +242,22 @@ export async function createEvent(
     | 'hasShort'
     | 'hasLong'
     | 'factors'
-  > & { day?: number },
+    | 'laterOrderAfterResults'
+  > & { day?: number; splits?: SplitChoice[] },
 ) {
   const id = newId();
   await db.transaction('rw', db.competitions, db.events, async () => {
-    const count = await db.events.where({ competitionId }).count();
-    // Added at the end of its day.
-    const { day, ...rest } = data;
+    // Added at the end of its day, and each later sub-event at the end of its own.
+    const { day, splits, ...rest } = data;
     await db.events.add({
       id,
       competitionId,
-      order: count,
+      order: Number.MAX_SAFE_INTEGER,
       judgeIds: [],
       status: 'setup',
       ...rest,
       day: storedDays(day),
+      ...(splits?.length && { splits: placedSplits(splits) }),
     });
     await sortEventsByDay(competitionId);
     await touch(competitionId);
@@ -206,7 +266,7 @@ export async function createEvent(
 }
 
 /** Marks that would be removed if the event's parts/judges changed as given. */
-export async function marksAffectedByEventChange(eventId: Id, next: Partial<CompEvent>) {
+export async function marksAffectedByEventChange(eventId: Id, next: Partial<Omit<CompEvent, 'splits'>>) {
   const ev = await db.events.get(eventId);
   if (!ev) return 0;
   const merged = { ...ev, ...next };
@@ -230,6 +290,12 @@ async function tidyEvent(eventId: Id) {
     const kept = Object.fromEntries(Object.entries(ev.partOrders).filter(([id]) => own.has(id)));
     if (Object.keys(kept).length !== Object.keys(ev.partOrders).length)
       await db.events.update(eventId, { partOrders: Object.keys(kept).length > 0 ? kept : undefined });
+  }
+  // Splits only where the event still has the part they start with.
+  if (ev.splits) {
+    const splits = validSplits(ev);
+    if (splits.length !== ev.splits.length)
+      await db.events.update(eventId, { splits: splits.length > 0 ? splits : undefined });
   }
   const tidy = { ...ev, judgeSwaps };
   const keys = eventMarkKeys(tidy);
@@ -341,19 +407,25 @@ export async function setSectionJudge(
   });
 }
 
-export async function updateEvent(eventId: Id, data: Partial<Omit<CompEvent, 'id'>>) {
+export async function updateEvent(
+  eventId: Id,
+  data: Partial<Omit<CompEvent, 'id' | 'splits'>> & { splits?: SplitChoice[] },
+) {
   await db.transaction('rw', db.events, db.marks, db.competitions, async () => {
     const before = await db.events.get(eventId);
     if (!before) throw new Error('Event not found');
-    const changes = { ...data };
+    const { splits, ...rest } = data;
+    const changes: Partial<CompEvent> = { ...rest };
     if ('day' in data) {
       changes.day = storedDays(data.day);
       // A change of day moves the event to the end of its new day.
       if ((changes.day ?? 1) !== (before.day ?? 1)) changes.order = Number.MAX_SAFE_INTEGER;
     }
+    if (splits) changes.splits = placedSplits(splits, before.splits);
     await db.events.update(eventId, changes);
-    if (changes.order === Number.MAX_SAFE_INTEGER) await sortEventsByDay(before.competitionId);
-    await touch(await tidyEvent(eventId));
+    await tidyEvent(eventId);
+    if ('day' in data || splits) await sortEventsByDay(before.competitionId);
+    await touch(before.competitionId);
   });
 }
 
@@ -378,12 +450,6 @@ export async function deleteEvent(eventId: Id) {
     await db.marks.where({ eventId }).delete();
     await db.entries.where({ eventId }).delete();
     await db.events.delete(eventId);
-  });
-}
-
-export async function reorderEvents(orderedIds: Id[]) {
-  await db.transaction('rw', db.events, async () => {
-    await Promise.all(orderedIds.map((id, order) => db.events.update(id, { order })));
   });
 }
 

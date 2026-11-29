@@ -8,6 +8,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.1',
+    date: '2026-11-29',
+    changes: [
+      'Split events: when part of an event is skated at a different time, such as the compulsory dances on Saturday and the free dance on Sunday, or later the same day with other events in between, you can now split the event into sections. Each section takes its own place in the running order, while the event is still scored as one, with one set of final results.',
+      'Each section appears on the Events tab as its own entry, which you can move to its place in the day or to another day. The programme, skating order and judge sheets follow the same order.',
+      'When a later section’s skating order is decided by the results so far, the programme says it will be published later.',
+      'Results can be printed for a section on its own, such as the compulsory dances at the end of day one, as well as the final results once the event is complete. Choosing a day in the PDF window picks that day’s results for you.',
+    ],
+  },
+  {
     version: '1.9.0',
     date: '2026-11-29',
     changes: [
