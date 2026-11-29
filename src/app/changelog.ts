@@ -11,10 +11,10 @@ export const CHANGELOG: Release[] = [
     version: '1.9.1',
     date: '2026-11-29',
     changes: [
-      'Split events: an event can now be split into sub-events, such as the compulsory dances on one day and the free dance the next, or later the same day with other events in between. Turn on Split into sub-events in the event’s setup and tick Split here between parts, as many times as needed. The event is still scored as one, and its page is unchanged. By default the skating order of a later free dance or programme is set from the results before it, and until it is, the programme says it will be published after them; untick Skating order set later in the setup to list the skaters as usual. Each sub-event has a day of its own, chosen at the top of its part of the list.',
-      'Events tab: each sub-event has its own row, which can be dragged to its place in the running order or onto another day, though never above the sub-event it follows.',
-      'PDFs for a split event: the programme, skating order and judge sheets put each sub-event at its place in the running order, and judge sheets come a set per sub-event, with no Total points or Place. Results can be made for a sub-event from its parts alone. In the competition’s PDF window, a split event’s final results and each sub-event’s results are listed under it; picking a day ticks the results of that day’s sub-events of events that finish later, and the final results of the events that finish that day. When a PDF has an event’s final results and some of its sub-events’ results, they come together, the sub-events first, with the final results subtitled Final Results.',
-      'Results PDFs from some parts alone (one kind of part, or a sub-event) now say “Results for” the parts they cover, rather than “Based on”.',
+      'Split events: when part of an event is skated at a different time, such as the compulsory dances on Saturday and the free dance on Sunday, or later the same day with other events in between, you can now split the event into sections. Each section takes its own place in the running order, while the event is still scored as one, with one set of final results.',
+      'Each section appears on the Events tab as its own entry, which you can move to its place in the day or to another day. The programme, skating order and judge sheets follow the same order.',
+      'When a later section’s skating order is decided by the results so far, the programme says it will be published later.',
+      'Results can be printed for a section on its own, such as the compulsory dances at the end of day one, as well as the final results once the event is complete. Choosing a day in the PDF window picks that day’s results for you.',
     ],
   },
   {
