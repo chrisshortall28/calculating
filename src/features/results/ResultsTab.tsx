@@ -195,6 +195,19 @@ function MarksTable({
 }) {
   const multi = segments.some((s) => s.markKeys.length > 1);
   const headRows = multi ? 3 : 2;
+  // A light heatmap over the marks: the lowest mark in the table untinted, the highest most strongly.
+  const all = rows.flatMap((e) =>
+    segments.flatMap((seg) =>
+      event.judgeIds.flatMap((j) =>
+        seg.markKeys.map((k) => mark(k, occupant(event, seg.id, j), e.id)).filter((m) => m !== undefined),
+      ),
+    ),
+  );
+  const [low, high] = [Math.min(...all), Math.max(...all)];
+  const heat = (m: number | undefined) =>
+    m === undefined || high <= low
+      ? undefined
+      : `color-mix(in srgb, var(--mantine-color-blue-6) ${Math.round(((m - low) / (high - low)) * 30)}%, transparent)`;
   return (
     <Table.ScrollContainer minWidth={400}>
       <Table fz="sm" striped>
@@ -267,15 +280,18 @@ function MarksTable({
                 <Table.Td style={{ whiteSpace: 'nowrap' }}>{entryLabel(e)}</Table.Td>
                 {segments.map((seg) =>
                   event.judgeIds.map((j, ji) =>
-                    seg.markKeys.map((k, ki) => (
-                      <Table.Td
-                        key={`${seg.id}-${j}-${k}`}
-                        ta="center"
-                        style={ji === 0 && ki === 0 ? PART_BORDER : undefined}
-                      >
-                        {formatTenths(mark(k, occupant(event, seg.id, j), e.id)) || '—'}
-                      </Table.Td>
-                    )),
+                    seg.markKeys.map((k, ki) => {
+                      const m = mark(k, occupant(event, seg.id, j), e.id);
+                      return (
+                        <Table.Td
+                          key={`${seg.id}-${j}-${k}`}
+                          ta="center"
+                          style={{ ...(ji === 0 && ki === 0 ? PART_BORDER : {}), background: heat(m) }}
+                        >
+                          {formatTenths(m) || '—'}
+                        </Table.Td>
+                      );
+                    }),
                   ),
                 )}
               </Table.Tr>
