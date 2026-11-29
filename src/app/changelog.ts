@@ -8,6 +8,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '1.9.1',
+    date: '2026-11-29',
+    changes: [
+      'Split events: an event can now be split into sub-events, such as the compulsory dances on one day and the free dance the next, or later the same day with other events in between. Turn on Split into sub-events in the event’s setup and tick Split here between parts, as many times as needed. The event is still scored as one, and its page is unchanged.',
+      'Events tab: each sub-event has its own row, which can be dragged to its place in the running order or onto another day, though never above the sub-event it follows.',
+      'PDFs for a split event: the programme, skating order and judge sheets put each sub-event at its place in the running order, and judge sheets come a set per sub-event, with no Total points or Place. Results can be made for a sub-event from its parts alone. In the competition’s PDF window, a split event’s final results and each sub-event’s results are listed under it; picking a day ticks the results of that day’s sub-events of events that finish later, and the final results of the events that finish that day.',
+    ],
+  },
+  {
     version: '1.9.0',
     date: '2026-11-29',
     changes: [

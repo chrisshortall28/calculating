@@ -59,6 +59,17 @@ and the running-order numbers continue across days. `domain/days.ts` has the dat
 day control is hidden for one day. `.pod` files use format 6 only for several days (`DAYS_FORMAT_VERSION`); legacy export
 keeps the first date in every file, because legacy import groups files into competitions by date.
 
+**Split events.** `CompEvent.splits` (optional; each `{ from: segment id, day?, order }`) splits an event into
+sub-events, each a run of its parts at its own place in the running order; the first sub-event is the event itself
+(its `day` and `order`), and splits' `order` shares the events' numbering. `domain/splits.ts` has the places
+(`Slot`, `runningOrder`, `arrangeRunningOrder`, which `sortEventsByDay` uses to keep each event's sub-events in
+order), `subEvents` (parts and automatic labels) and `misplacedSubEvent` (the Events tab refuses such a drop). Scoring
+never reads it. Skating order, judge sheets and the programme go by `pdf/running.ts` (`inRunningOrder`,
+`subEventView`); a split event's combined judge sheets come per sub-event with no totals; `chosenResults` /
+`subEventResults` in `pdf/scopedResults.ts` give a sub-event's results from its parts alone, and the competition PDF
+modal lists them in a tree under each split event (`final:<eventId>`, `part:<slot id>`). `.pod` files use format 7
+only when an event is split (`SPLITS_FORMAT_VERSION`); legacy export ignores splits.
+
 **Judges by section.** `CompEvent.judgeIds` are *seats* (J1…Jn); `judgeSwaps` (segment id → seat → substitute,
 optional) puts another judge in a seat for one dance/figure/programme (`src/domain/panels.ts`). Marks stay keyed
 by the judge who gave them. The scoring engine works in seats and is unchanged: **always read marks through

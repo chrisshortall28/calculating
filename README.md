@@ -29,6 +29,8 @@ and results PDFs ready to print.
   club-coloured covers and each event's skating order.
 - 📅 **One day or several.** A competition can run over several days: put each event on its day, and
   the programme is laid out by day, with results, skating order and judge sheets printable a day at a time.
+  An event can be split into sub-events, such as the compulsory dances on one day and the free dance the
+  next, each at its own place in the running order, and still scored as one event.
 - 📴 **Works offline.** Podium is an installable app that runs entirely in the browser, with no
   server and no sign-in. Your data stays on your device.
 - 💾 **Backup and transfer.** Export a competition to a `.pod` file and import it on another
@@ -178,6 +180,15 @@ free dance after the compulsory dances, the short or free programme after the fi
 an order of their own (`CompEvent.partOrders`, entry ids per part), on the Entries tab: dragged,
 randomised, or set from the placings after the parts before it, lowest placed first. A part without one
 follows the start order, so older events and files are unchanged. Display only: it is never read by scoring.
+
+### Split events
+
+An event can be split, between any two of its parts and as often as needed, into sub-events skated at
+their own places in the running order: the compulsory dances on day 1 and the free dance on day 2, or later
+the same day with other events in between (`CompEvent.splits`, `src/domain/splits.ts`). The event is
+still scored and placed as one; only the Events tab, the programme, skating order and judge sheets follow
+the sub-events, and a split event's judge sheets have no Total points or Place. Each sub-event can also
+have results of its own, from its parts alone at face value, as the results from one kind of part are.
 
 ### Compulsory figures
 

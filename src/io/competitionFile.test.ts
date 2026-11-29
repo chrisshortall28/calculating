@@ -12,6 +12,7 @@ import {
   parseCompetitionFile,
   NUMBERS_FORMAT_VERSION,
   ORDERS_FORMAT_VERSION,
+  SPLITS_FORMAT_VERSION,
   SWAPS_FORMAT_VERSION,
 } from './competitionFile';
 
@@ -475,5 +476,54 @@ describe('assistant referee in files', () => {
     await repo.updateEvent(eventId, { assistantRefereeId: asst });
     await repo.deleteJudge(asst);
     expect((await db.events.get(eventId))!.assistantRefereeId).toBeUndefined();
+  });
+});
+
+describe('split events', () => {
+  beforeEach(async () => {
+    await db.delete();
+    await db.open();
+  });
+
+  it('are written as format 7 only when split, and keep their sub-events when copied or added', async () => {
+    const { compId, eventId } = await seed();
+    expect((await exportCompetition(compId)).formatVersion).toBe(FORMAT_VERSION);
+    const waltz = (await db.events.get(eventId))!.compulsoryDanceIds[0]!;
+    await repo.updateEvent(eventId, { splits: [{ from: 'fd' }] });
+    const file = parseCompetitionFile(JSON.parse(JSON.stringify(await exportCompetition(compId))));
+    expect(file.formatVersion).toBe(SPLITS_FORMAT_VERSION);
+    expect(file.events[0]!.splits).toEqual([{ from: 'fd', order: 1 }]);
+
+    const copyId = await importCompetition(file, 'copy');
+    const copy = (await db.events.where({ competitionId: copyId }).toArray())[0]!;
+    expect(copy.splits).toEqual([{ from: 'fd', order: 1 }]);
+    expect(copy.compulsoryDanceIds[0]).not.toBe(waltz);
+
+    const target = await repo.createCompetition({ name: 'Target', date: '2026-10-01', venue: '' });
+    await repo.createEvent(target, {
+      name: 'Own',
+      entryType: 'solo',
+      compulsoryDanceIds: [],
+      hasFreeDance: true,
+      ...danceEventDefaults(),
+    });
+    await importEventsInto(file, target);
+    const added = (await db.events.where({ competitionId: target }).toArray()).find((e) => e.name !== 'Own')!;
+    // After the competition's own event, renumbered: the event at 1, its free dance at 2.
+    expect([added.order, added.splits]).toEqual([1, [{ from: 'fd', order: 2 }]]);
+  });
+
+  it('remaps a split at a compulsory dance to the copy’s dance id', async () => {
+    const { compId, eventId } = await seed();
+    const dances = await db.dances.where({ competitionId: compId }).toArray();
+    const [first, second] = [dances[0]!.id, dances[1]!.id];
+    await repo.updateEvent(eventId, {
+      compulsoryDanceIds: [first, second],
+      splits: [{ from: `cd:${second}` }],
+    });
+    const file = parseCompetitionFile(JSON.parse(JSON.stringify(await exportCompetition(compId))));
+    const copyId = await importCompetition(file, 'copy');
+    const copy = (await db.events.where({ competitionId: copyId }).toArray())[0]!;
+    expect(copy.splits?.[0]?.from).toBe(`cd:${copy.compulsoryDanceIds[1]}`);
   });
 });
