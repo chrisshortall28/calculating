@@ -596,8 +596,8 @@ export function EventDetailsForm({
             {splits.some((s) => segments.find((g) => g.id === s.from)?.kind === 'free') && (
               <Checkbox
                 mt="sm"
-                label={`Set the ${v.discipline === 'figures' ? 'programmes’' : 'free dance’s'} skating order from the results before it`}
-                description="The skating order of a later sub-event is decided once the sub-events before it are scored, lowest placed first (on the Entries tab, Set from results so far). Until then, the programme says it will be published after them."
+                label="Skating order set later"
+                description="The skating order of a later section will be defined once the sections before it are scored. The programme says the skating order will be published later."
                 {...form.getInputProps('laterOrderAfterResults', { type: 'checkbox' })}
               />
             )}
