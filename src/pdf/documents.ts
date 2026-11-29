@@ -664,9 +664,12 @@ function noteBlocks(d: EventData, density: number) {
   return { blocks, count, columnWidth };
 }
 
+/** Width of the marks table's Place column ("10=" fits). */
+const MARKS_PLACE_WIDTH = 22;
+
 /**
- * Every judge's marks in one table: a row per entry (in skating order, numbered as in the table of
- * victories), and a group of columns per part with a column per judge (and per A/B mark).
+ * Every judge's marks in one table: a row per entry in placing order, with its place, and a group of
+ * columns per part with a column per judge (and per A/B mark).
  */
 function marksTable(d: EventData, density = 0): Content[] {
   const { th: spacedTh, layout } = clubTable(d);
@@ -679,11 +682,14 @@ function marksTable(d: EventData, density = 0): Content[] {
   // Narrow the padding and type as the columns multiply, leaving the name column at least 120pt.
   const pad = markCols > 24 ? 1.5 : markCols > 14 ? 2.5 : 4;
   const fontSize = markCols > 30 ? 6.5 : markCols > 20 ? 7.5 : 9;
-  const markWidth = Math.min(32, Math.floor((LANDSCAPE_WIDTH - 12 - 120 - 4 * pad) / markCols) - 2 * pad);
+  const markWidth = Math.min(
+    32,
+    Math.floor((LANDSCAPE_WIDTH - MARKS_PLACE_WIDTH - 120 - 4 * pad) / markCols) - 2 * pad,
+  );
   const center = 'center' as const;
   const blank = {};
   const row1: TableCell[] = [
-    th('#', { rowSpan: headerRows }),
+    th('Place', { rowSpan: headerRows }),
     th(entryHeading[d.event.entryType], { rowSpan: headerRows, alignment: 'left' }),
     ...d.segments.flatMap((s) => [
       th(s.name, { colSpan: perSeg(s) }),
@@ -712,12 +718,13 @@ function marksTable(d: EventData, density = 0): Content[] {
       ),
     ),
   ];
-  const rows: TableCell[][] = d.rows.map((r, i) => [
-    { text: String(i + 1), alignment: center, color: '#555' },
-    { text: entryNameText(r) },
+  const rowOf = new Map(d.rows.map((r) => [r.id, r]));
+  const rows: TableCell[][] = d.result.overall.map((o) => [
+    { text: `${o.place}${o.tied ? '=' : ''}`, alignment: center, bold: true },
+    { text: entryNameText(rowOf.get(o.entryId)!) },
     ...d.segments.flatMap((s) =>
       d.judges.flatMap((j) =>
-        s.markKeys.map((k) => ({ text: formatTenths(d.mark(k, j.id, r.id)), alignment: center })),
+        s.markKeys.map((k) => ({ text: formatTenths(d.mark(k, j.id, o.entryId)), alignment: center })),
       ),
     ),
   ]);
@@ -733,7 +740,7 @@ function marksTable(d: EventData, density = 0): Content[] {
     {
       table: {
         headerRows,
-        widths: [12, '*', ...Array.from({ length: markCols }, () => markWidth)],
+        widths: [MARKS_PLACE_WIDTH, '*', ...Array.from({ length: markCols }, () => markWidth)],
         body: [row1, row2, ...(anyMulti ? [row3] : []), ...rows],
       },
       layout: {

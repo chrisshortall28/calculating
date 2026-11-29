@@ -383,6 +383,24 @@ describe('judgeSheets', () => {
     expect(t).toEqual(expect.arrayContaining(d.judges.map((_, i) => `J${i + 1}`)));
   });
 
+  it('lists the judges’ marks in placing order, with each place', () => {
+    const d = sampleEvent();
+    // Beth (skating second) wins.
+    const mark = (_k: SegmentKey, _j: string, e: string) => (e === 'e1' ? 50 : 40);
+    const result = calculateEvent({
+      entryIds: ['e0', 'e1'],
+      judgeIds: d.judges.map((j) => j.id),
+      segments: d.segments,
+      mark,
+      tieBreakMarks: [],
+    });
+    const t = texts(resultsPages([{ ...d, mark, result }], 'withMarks')[2]).filter((s) => s !== 'center');
+    expect(t).toContain('Place');
+    expect(t).not.toContain('#');
+    expect(t.indexOf('Beth')).toBeLessThan(t.indexOf('Amy'));
+    expect(t.slice(t.indexOf('Beth') - 1, t.indexOf('Beth') + 3)).toEqual(['1', 'Beth', '5.0', '5.0']);
+  });
+
   it('prints results portrait unless with marks or for a single event (stapled to its judge sheets)', () => {
     expect(resultsDocument([sampleEvent()], 'standard').pageOrientation).toBe('portrait');
     expect(resultsDocument([sampleEvent()], 'standard', true).pageOrientation).toBe('landscape');
